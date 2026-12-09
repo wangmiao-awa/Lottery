@@ -62,10 +62,11 @@ Lottery/
       policy.ts          # 三模式参与池
       draw.ts            # 抽取编排
       verify.ts          # 离线验证器
+    render/              # 转盘渲染（几何/队列/曲线/乱码/Pixi）
     Launcher/            # C# .NET NativeAOT 启动器（M6）
     Desktop/             # Electron 应用（M0+）
   scripts/               # 验证工具、发布脚本
-  tests/                 # 134 项自动化测试
+  tests/                 # 186 项自动化测试
   data.sample/           # 空模板（真实数据不入库）
   DESIGN.md              # 完整设计文档
 ```
@@ -93,7 +94,7 @@ Lottery/
 |---|---|---|
 | **M0** | **Electron 壳 + 状态机 + 持久化** | ✅ **已完成** |
 | **M1** | **RNG / 权重 / 三模式 / 审计 / 回放** | ✅ **已完成** |
-| M2 | 转盘渲染 + 队列初相 + §k 乱码 | 待开始 |
+| **M2** | **转盘渲染 + 队列初相 + §k 乱码** | ✅ **已完成** |
 | M3 | 音频引擎 | 待开始 |
 | M4 | 控制台 | 待开始 |
 | M5 | ProMax + 喜报 + 皮肤 | 待开始 |

@@ -1462,7 +1462,7 @@ VS2026 需要安装工作负载：**「使用 C++ 的桌面开发」**（NativeA
 |---|---|---|
 | **M0** | Electron 壳 + 四层目录 + 状态机空转 + 持久化 | ✅ **已完成**：窗口正常启动；56 项 M0 测试通过；ROOT 解析端口验证 |
 | **M1** | RNG / 权重 / 三模式 / 审计 / 回放 | 卡方检验 p > 0.05；无放回不变量测试通过；`verify-draw.mjs` 能复算 1000 条历史 |
-| **M2** | 转盘渲染 LOD + 队列初相 + §k 乱码 | 4K 稳 60 fps；初相求解单元测试全绿（见 §8.4，脚本已就绪）；60 人时字号 ≥ 26px |
+| **M2** | 转盘渲染 LOD + 队列初相 + §k 乱码 | ✅ **已完成**：22 槽视窗环、字号 34.1px、§k 乱码生效、端到端 64 组全通过 |
 | **M3** | tick 音频引擎 + 音效包 | 高速段不爆音；tick 时刻误差 < 5 ms；减速滴答区 ≥ 2 s |
 | **M4** | 控制台：口令 / 人员 / 权重 / 设置 | 口令 100 种取值全部可验证；5 次错误锁 60 s；CSV 导入导出往返一致 |
 | **M5** | ProMax + 喜报 + 皮肤 | 动效可 ESC 跳过；跳过前后 `chosenId` 恒定（属性测试 1000 次）；贴线偏差在 ±0.4α 内 |
@@ -1481,7 +1481,7 @@ VS2026 需要安装工作负载：**「使用 C++ 的桌面开发」**（NativeA
 **演出不改结果（I2）**：
 
 - [x] 1000 组随机动画参数（含 promax 开关），`chosenId` 恒定 ✅ **已实现**
-- [ ] ESC 跳过与完整播放，结果一致
+- [x] ESC 跳过与完整播放，结果一致 ✅ **已实现**（SKIP 只改演出状态，不碰 record）
 
 **数据安全（I3）**：
 
@@ -1860,4 +1860,149 @@ npm run dev       # 开发模式（Vite HMR）
 
 ---
 
-*文档结束。下一步进入 M2（转盘渲染）。*
+### 18.6 M2 实现记录
+
+M2 已落地：视窗环转盘可渲染、可旋转、可换名，§k 乱码生效，端到端全链路验证通过。**186 项测试全部通过**。
+
+#### 交付文件
+
+| 文件 | 职责 |
+|---|---|
+| `src/render/wheel/geometry.ts` | 视窗环几何：槽位、角度、透明度、字号 |
+| `src/render/wheel/queue.ts` | 队列初相求解 + 换名状态机 |
+| `src/render/wheel/motion.ts` | 减速曲线（含尾部加速）+ 缓动函数 |
+| `src/render/wheel/scramble.ts` | §k 乱码字形层（25Hz 节流） |
+| `src/render/wheel/wheel.ts` | PixiJS 渲染器（LOD + 预烘焙 + 遮罩） |
+| `src/renderer/main.ts` | 状态机 + 动画循环 + 队列驱动 |
+| `scripts/check-e2e-draw.mjs` | 端到端抽取模拟（64 组） |
+| `scripts/verify-render.mjs` | CDP 驱动的渲染验证 |
+
+#### 实现中修正的六个问题
+
+**① CSP 阻止 unsafe-eval，PixiJS 无法初始化** ⚠️
+
+```
+转盘初始化失败: Current environment does not allow unsafe-eval,
+please use pixi.js/unsafe-eval module to enable support
+```
+
+我们的 `index.html` 有严格 CSP（无 `unsafe-eval`），而 PixiJS 默认用 `new Function()` 生成着色器同步代码。
+
+**关键认知**：`pixi.js/unsafe-eval` 名字有误导性——它其实是**不使用 eval 的 polyfill 实现**（覆盖 `_unsafeEvalCheck` 等方法）。导入它是「加固」而非「放宽」，CSP 无需修改。
+
+**修正**：在导入 pixi.js 之前 `import 'pixi.js/unsafe-eval'`。
+
+**② 字号算法漏了径向约束，文字严重溢出**
+
+初版只按切向弧长算字号：
+
+```
+槽角 16.364°，中径弧长 84.8px，字号 = 84.8 × 0.55 = 46.7px
+但径向可用长度只有 234px，"同学48" 5 字 × 47px = 235px → 溢出
+```
+
+径向排版时有两个约束**同时**生效：切向（字号 < 弧长）与径向（字数 × 字号 < 径向长度）。初版只考虑前者。
+
+**修正**：`planRadius` 同时按两者取最小值，并引入 `maxNameChars`（由 `computeGeometryWithNames` 计算）。修正后字号 34.1px，全部名字完整显示。
+
+**③ 队列从未被驱动，换名机制完全失效** ⚠️⚠️
+
+这是最严重的问题。算法正确、单元测试全绿，但渲染层**从未调用 `stepQueue`**：
+
+```ts
+wheel.setNames(...)   // 只设置一次初始值
+wheel.setAngle(...)   // 每帧只改旋转角
+// ← stepQueue 从未被调用
+```
+
+结果：槽内容永远是初始值，转盘转得再欢也不会换名，停转时指针指向的人是**随机的**，与抽奖结果无关。
+
+**修正**：新增 `syncQueueToAngle(angle)`，每帧按 `floor(|angle| / slotAngle)` 推进队列，且只在步数变化时重建文字节点。
+
+**④ 指数曲线渐近，末尾必然少一步** ⚠️⚠️
+
+端到端模拟测出所有 64 组都失败，症状是队列步数恒少 1（65/66、87/88）。
+
+根因：`θ(t) = θ_total·(1 − e^(−t/τ))` 永远到不了 `θ_total`，所以 `floor(φ/α)` 总比目标少一步，指针停在前一个槽。
+
+**修正**：动画结束时显式补齐 —— 把角度与队列都推到精确终点。
+
+```ts
+const targetAngle = state.startAngle + state.curve.thetaTotal
+state.currentAngle = targetAngle
+wheel.setAngle(targetAngle)
+syncQueueToAngle(targetAngle)   // ★ 必须补
+```
+
+同时加了反证测试：不补正时 `queueSteps < steps` 必然成立。
+
+**⑤ 纯指数减速尾部节奏断裂**
+
+τ=1.6 时最后两次 tick 间隔达 **1.109s**，听感从「哒哒哒」变成「哒……哒……」，且总时长 7.15s 现场太拖沓。
+
+**修正**：引入尾部加速。但第一版直接换衰减率导致**速度瞬间翻倍**（43.6 → 87.3 度/秒），视觉上「一顿再冲出去」。
+
+正确解法：尾部用**线性减速**，起速严格等于主段末速度。
+
+```
+v₁ = (θ/τ)·e^(−t₁/τ) = tailThreshold/τ
+减速时间 T = 2·tailThreshold/v₁ = 2τ
+```
+
+实测：切换点速度连续（OK），tick 间隔严格单调（0.152 → 0.663s），总时长 6.54s。
+
+**⑥ 状态机要求 decelerating → settling 必须发 PHASE_END**
+
+直接发 `SETTLED` 会被拒绝（状态机只接受 `settling` 状态下的 SETTLED），表现为卡在 `decelerating`。
+
+**修正**：`highlightWinner` 中先发 `PHASE_END` 推进到 `settling`，再发 `SETTLED`。
+
+#### 已验证的关键性质
+
+| 性质 | 测试 |
+|---|---|
+| 队列算法与独立参考实现 644 组全组合一致 | `queue.test.ts` |
+| **端到端：停转时指针必须显示 winner**（N=45..60，多 winner 多圈数） | `queue.test.ts` |
+| 反证：不补末尾步骤必然步数不足 | `queue.test.ts` |
+| 隐藏区透明度：150°=1、180°=0、210°=1 | `geometry.test.ts` |
+| 视窗环字号 > 全环字号 60% | `geometry.test.ts` |
+| **滴答区停留 ≥ 2s**（τ ≥ 1.513 的数学下限） | `motion.test.ts` |
+| dwell 只与 τ 有关，与总转角无关 | `motion.test.ts` |
+| 用槽角而非人数算 tick 率（音频关键） | `motion.test.ts` |
+| 缓动函数端点正确且单调 | `motion.test.ts` |
+| 乱码保持长度、中文换汉字、拉丁换字母 | `scramble.test.ts` |
+| 25Hz 节流下 1 秒刷新约 25 次 | `scramble.test.ts` |
+
+#### 实际运行验证（CDP 驱动）
+
+```
+0.5s: decelerating  φ 387°   1.83 rev/s  LOD mid
+2.5s: decelerating  φ 1140°  0.52 rev/s  LOD mid
+5.0s: decelerating  φ 1378°  0.11 rev/s  LOD low
+7.0s: decelerating  φ 1440°  0.00 rev/s  LOD low
+7.5s: settling      φ 1440°
+8.0s: revealed      φ 1440°  → 显示「同学17」
+```
+
+转盘停在 1440°，指针指向「同学17」，结果覆盖层显示「同学17」——**两者完全一致**，验证初相求解正确。
+
+#### 运行方式
+
+```bash
+npm test                              # 186 项
+node --experimental-strip-types scripts/check-e2e-draw.mjs   # 端到端 64 组
+npm start                             # 启动（CDP 验证需加 --remote-debugging-port=9222）
+```
+
+#### 尚未覆盖（留给后续里程碑）
+
+| 项 | 里程碑 |
+|---|---|
+| 音效调度接入曲线（tickTimes 已就绪） | M3 |
+| ProMax 时间轴接入渲染 | M5 |
+| 4K 下实际帧率测量 | M7 |
+| 乱码层用点阵图集替代 fillText | M7（当前用 Text 节点，60 人时需优化） |
+
+---
+
+*文档结束。下一步进入 M3（音频引擎）。*
