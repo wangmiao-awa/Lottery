@@ -54,6 +54,7 @@ node --experimental-strip-types scripts/verify-draw.ts <记录.json>
 ```
 Lottery/
   src/
+    app/                 # 编排层：路径/状态机/持久化
     domain/              # 纯 TS 领域层，零 UI 依赖，100% 可单测
       sha256.ts          # 同步 SHA-256
       rng.ts             # CSPRNG + 确定性 RNG + 口令
@@ -64,7 +65,7 @@ Lottery/
     Launcher/            # C# .NET NativeAOT 启动器（M6）
     Desktop/             # Electron 应用（M0+）
   scripts/               # 验证工具、发布脚本
-  tests/                 # 78 项自动化测试
+  tests/                 # 134 项自动化测试
   data.sample/           # 空模板（真实数据不入库）
   DESIGN.md              # 完整设计文档
 ```
@@ -90,7 +91,7 @@ Lottery/
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| M0 | Electron 壳 + 状态机 + 持久化 | 待开始 |
+| **M0** | **Electron 壳 + 状态机 + 持久化** | ✅ **已完成** |
 | **M1** | **RNG / 权重 / 三模式 / 审计 / 回放** | ✅ **已完成** |
 | M2 | 转盘渲染 + 队列初相 + §k 乱码 | 待开始 |
 | M3 | 音频引擎 | 待开始 |

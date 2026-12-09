@@ -9,6 +9,19 @@
   },
   "scripts": {
     "test": "node --test --experimental-strip-types \"tests/**/*.test.ts\"",
-    "verify": "node --experimental-strip-types scripts/verify-draw.ts"
+    "verify": "node --experimental-strip-types scripts/verify-draw.ts",
+    "build:main": "node scripts/build-main.mjs",
+    "build:renderer": "vite build",
+    "build": "npm run build:main && npm run build:renderer",
+    "start": "npm run build && node scripts/start.mjs",
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "electron": "^45.6.2",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
   }
 }

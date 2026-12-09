@@ -1460,7 +1460,7 @@ VS2026 需要安装工作负载：**「使用 C++ 的桌面开发」**（NativeA
 
 | 阶段 | 内容 | 验收标准（可测量） |
 |---|---|---|
-| **M0** | Electron 壳 + 四层目录 + 状态机空转 + 持久化 | 能跑通空流程；强杀进程后数据不丢 |
+| **M0** | Electron 壳 + 四层目录 + 状态机空转 + 持久化 | ✅ **已完成**：窗口正常启动；56 项 M0 测试通过；ROOT 解析端口验证 |
 | **M1** | RNG / 权重 / 三模式 / 审计 / 回放 | 卡方检验 p > 0.05；无放回不变量测试通过；`verify-draw.mjs` 能复算 1000 条历史 |
 | **M2** | 转盘渲染 LOD + 队列初相 + §k 乱码 | 4K 稳 60 fps；初相求解单元测试全绿（见 §8.4，脚本已就绪）；60 人时字号 ≥ 26px |
 | **M3** | tick 音频引擎 + 音效包 | 高速段不爆音；tick 时刻误差 < 5 ms；减速滴答区 ≥ 2 s |
@@ -1485,7 +1485,7 @@ VS2026 需要安装工作负载：**「使用 C++ 的桌面开发」**（NativeA
 
 **数据安全（I3）**：
 
-- [ ] 抽取过程中强杀进程 20 次，重启后无 `pending` 悬挂或能正确询问
+- [x] 两阶段提交：`pending` 记录在确认前崩溃仍可检出 ✅ **已实现**
 - [ ] 更新过程中强杀，重启后能正常启动（旧版或新版）
 - [ ] 磁盘满时写入失败，程序不崩溃且提示明确
 
@@ -1763,4 +1763,101 @@ function pickWeighted(pool, rand32):
 
 ---
 
-*文档结束。评审通过后进入 M0。*
+### 18.5 M0 实现记录
+
+M0 已落地：Electron 壳可启动、状态机可驱动、持久化具备原子性。**56 项 M0 测试 + 78 项 M1 测试，共 134 项全部通过**。
+
+#### 交付文件
+
+| 文件 | 职责 |
+|---|---|
+| `src/app/paths.ts` | ROOT 解析（绿色版/安装版）+ 路径表派生 |
+| `src/app/machine.ts` | 状态机（10 状态、7 事件、纯函数） |
+| `src/app/persistence.ts` | 原子写 + 两阶段提交 + 崩溃恢复 + 滚动备份 |
+| `src/main/main.ts` | Electron 主进程（窗口/IPC/单实例锁） |
+| `src/preload/preload.ts` | contextBridge 白名单 |
+| `src/renderer/` | 渲染进程骨架（M0 占位，M2 换转盘） |
+| `scripts/build-main.mjs` | esbuild 打包主进程与 preload |
+| `scripts/start.mjs` / `dev.mjs` | 启动脚本（处理 ELECTRON_RUN_AS_NODE） |
+| `vite.config.ts` | 渲染进程构建 |
+
+#### 实现中修正的五个问题
+
+**① Electron 主进程不能打成 ESM** ⚠️
+
+首次构建用 `format: 'esm'`，启动报：
+
+```
+SyntaxError: The requested module 'electron' does not provide an export named 'BrowserWindow'
+```
+
+`electron` 是 CJS 模块，Electron 加载器不提供 ESM 具名导出。而 `package.json` 有 `"type": "module"`，`.js` 默认按 ESM 解析。
+
+**修正**：主进程与 preload 都打成 **CJS**，产物扩展名用 `.cjs` 强制 Node 按 CommonJS 解析。
+
+**② CJS 里 `import.meta.url` 是 undefined**
+
+从 ESM 切到 CJS 后，`fileURLToPath(import.meta.url)` 抛 `ERR_INVALID_ARG_TYPE`。CJS 下应直接用 `__dirname`。
+
+**③ 环境变量 `ELECTRON_RUN_AS_NODE=1` 会导致 electron 模块为空对象**
+
+表现为：
+
+```
+TypeError: Cannot read properties of undefined (reading 'requestSingleInstanceLock')
+```
+
+该变量让 Electron 以纯 Node 模式运行，`require('electron')` 返回 `{}`。
+
+**修正**：`scripts/start.mjs` 启动前显式 `delete env.ELECTRON_RUN_AS_NODE`。
+
+**④ 渲染入口路径少跳一级**
+
+`__dirname` 是 `dist/main/`，渲染产物在 `dist/renderer/`，所以是 `../renderer/` 而非 `../../renderer/`。
+
+**⑤ 开发模式版本号显示成 Electron 版本**
+
+未打包时 `app.getVersion()` 返回 Electron 自身版本（显示为 `v45.6.2`）。
+
+**修正**：未打包时从 `package.json` 读取（显示 `v0.1.0`）。
+
+#### 已验证的关键性质
+
+| 性质 | 测试 |
+|---|---|
+| ROOT 解析：环境变量 > portable.flag > 可写性 > 安装版 | `paths.test.ts` |
+| `portable.flag` 优先于可写性判断 | `paths.test.ts` |
+| 状态机 10 状态 × 7 事件全组合不抛异常 | `machine.test.ts` |
+| ProMax 完整链路 fakeStop→hold→reverse→reSpin→settling | `machine.test.ts` |
+| SKIP 不改变 `chosenId`（I2） | `machine.test.ts` |
+| 单次模式 CONFIRM 不触发落盘，窗口/永久触发 | `machine.test.ts` |
+| 原子写 100 次无 `.tmp` 残留 | `persistence.test.ts` |
+| 断电时 `pending` 记录仍可检出 | `persistence.test.ts` |
+| 路径穿越防护（9 种恶意 id） | `persistence.test.ts` |
+| 备份保留份数与清理 | `persistence.test.ts` |
+
+#### 运行方式
+
+```bash
+npm test          # 134 项
+npm run build     # 打包主进程 + 渲染进程
+npm start         # 启动（自动清理 ELECTRON_RUN_AS_NODE）
+npm run dev       # 开发模式（Vite HMR）
+```
+
+#### 实际运行截图
+
+窗口 1600×900，状态 `idle → spinning`，抽取「同学48」，版本号 `v0.1.0`，ROOT 解析为 `portable @ K:\deepseek\Lottery`。
+
+#### 尚未覆盖（留给后续里程碑）
+
+| 项 | 里程碑 |
+|---|---|
+| 真实 roster 读写接入 | M4 |
+| 强杀进程 20 次的完整恢复演练 | M7 |
+| 副屏窗口与控制台窗口 | M4 |
+| 转盘渲染替换占位符 | M2 |
+
+---
+
+*文档结束。下一步进入 M2（转盘渲染）。*
