@@ -21,6 +21,7 @@ import { computeGeometry } from '../render/wheel/geometry.ts'
 import { solveInitialHead, initQueue, stepQueue, type QueueState } from '../render/wheel/queue.ts'
 import { buildDecelCurve, angleAt, speedAt } from '../render/wheel/motion.ts'
 import { WheelRenderer } from '../render/wheel/wheel.ts'
+import { TickEngine } from '../audio/synth.ts'
 
 interface AppInfo {
   version: string
@@ -88,6 +89,10 @@ const state = {
   pool: [] as Person[],
   /** 当前几何（缓存，避免每帧重算） */
   geo: null as ReturnType<typeof computeGeometry> | null,
+  /** 音频引擎 */
+  audio: null as TickEngine | null,
+  /** 音频是否已解锁（首次用户手势后） */
+  audioReady: false,
   rafId: 0,
 }
 
@@ -161,9 +166,15 @@ function updateHud(): void {
   const w = state.wheel
   if (!w) return
   const d = w.getDebugInfo()
+  // 音频状态：便于确认 AudioContext 是否真的解锁（suspended 时不会有声音）
+  const audioTag = state.audioReady ? 'audio✓' : 'audio✗'
+  const tickTag =
+    state.phase === 'decelerating' && state.curve
+      ? ` ticks ${state.curve.tickTimes.length}`
+      : ''
   hudEl.textContent =
     `φ ${d.phi.toFixed(0)}°  ${d.revPerSec.toFixed(2)} rev/s  ` +
-    `LOD ${d.lod}  ${d.fontSize.toFixed(1)}px`
+    `LOD ${d.lod}  ${d.fontSize.toFixed(1)}px  ${audioTag}${tickTag}`
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -335,10 +346,21 @@ function loop(): void {
     syncQueueToAngle(state.currentAngle)
     wheel.update(16)
 
+    // 张力音随进度上升（0 → 1）
+    if (state.audio && state.audioReady) {
+      state.audio.updateTension(Math.min(1, t * 1000 / state.curve.durationMs))
+    }
+
     if (t * 1000 >= state.curve.durationMs) {
       state.phase = 'settling'
       state.phaseStart = now
       wheel.setSpeed(0)
+
+      // 停下瞬间：张力音硬切 + 结束音
+      if (state.audio && state.audioReady) {
+        state.audio.stopTension(true)
+        state.audio.playEnd(state.ctx.celebrate ? 'celebrate' : 'settle')
+      }
 
       // ★ 关键补正：指数减速曲线是渐近的，永远到不了 thetaTotal。
       //   逐帧推进只能走到 floor(φ/α)，总比目标少一步。
@@ -380,20 +402,68 @@ function highlightWinner(): void {
 // ─────────────────────────────────────────────────────────────
 // 交互
 // ─────────────────────────────────────────────────────────────
+
+/**
+ * 解锁 AudioContext。
+ *
+ * 浏览器（含 Electron 的 Chromium）要求音频必须由用户手势触发，
+ * 否则 AudioContext 处于 suspended 状态、所有声音都不响。
+ * 所以必须在 click 处理器里同步调用。
+ */
+async function unlockAudio(): Promise<void> {
+  if (state.audioReady) return
+  try {
+    if (!state.audio) state.audio = new TickEngine()
+    await state.audio.ensureStarted()
+    state.audioReady = true
+  } catch (err) {
+    // 音频失败不应阻断抽奖流程
+    console.warn('[audio] 初始化失败，抽奖继续但无声音', err)
+  }
+}
+
+/**
+ * 启动减速段音频。
+ *
+ * tick 时刻来自减速曲线的预计算（闭式解），
+ * 所以音频与视觉用的是同一份时间数据 —— 不会出现「音画不同步」。
+ */
+function startDecelAudio(): void {
+  const curve = state.curve
+  const audio = state.audio
+  if (!curve || !audio || !state.audioReady) return
+
+  try {
+    // 停掉巡航的 AM 层
+    audio.stopAm()
+    // 按曲线的精确 tick 时刻排程
+    audio.startTicks(curve.tickTimes)
+    // 张力音：随剩余进度上升
+    audio.startTension()
+  } catch (err) {
+    console.warn('[audio] 减速音频启动失败', err)
+  }
+}
+
 btnEl.addEventListener('click', () => {
   const s = state.ctx.state
   if (s === 'idle') {
+    // AudioContext 必须在用户手势内解锁，否则浏览器会挂起
+    void unlockAudio()
     send({ type: 'START' })
     if (state.ctx.state === 'spinning') {
       state.phase = 'cruising'
       state.phaseStart = performance.now()
       state.cruiseStart = performance.now()
+      // 巡航段：高速嗡鸣（AM 层）
+      state.audio?.startAm(state.cruiseSpeed / 360 * state.geo?.slots! || 60)
     }
   } else if (s === 'spinning') {
     send({ type: 'STOP' })
     if (state.ctx.state === 'decelerating') {
       state.phase = 'decelerating'
       state.phaseStart = performance.now()
+      startDecelAudio()
     }
   }
 })
@@ -404,6 +474,7 @@ window.addEventListener('keydown', (e) => {
     btnEl.click()
   } else if (e.code === 'Escape') {
     // 跳过：直接补间到末态
+    state.audio?.stopTicks()
     if (state.curve) {
       state.currentAngle = state.startAngle + state.curve.thetaTotal
       state.wheel?.setAngle(state.currentAngle)
@@ -411,14 +482,20 @@ window.addEventListener('keydown', (e) => {
     }
     send({ type: 'SKIP' })
     state.phase = 'settling'
+    // 跳过时也放结束音（用户主动跳过，仍应听到结果确认音）
+    if (state.audio && state.audioReady) {
+      state.audio.playEnd(state.ctx.celebrate ? 'celebrate' : 'settle')
+    }
     highlightWinner()
   } else if (e.code === 'KeyR' && e.ctrlKey) {
+    state.audio?.stopTicks()
     send({ type: 'RESET' })
     state.phase = 'idle'
   }
 })
 
 resultEl.addEventListener('click', () => {
+  state.audio?.stopTicks()
   send({ type: 'CONFIRM' })
   state.phase = 'idle'
   state.wheel?.setHighlight(-1, false)
@@ -433,6 +510,13 @@ async function boot(): Promise<void> {
     state.info = await window.lottery.getInfo()
   } catch (err) {
     console.error('[boot] 无法获取运行时信息', err)
+  }
+
+  // 预创建音频引擎实例（真正的解锁要等首次用户手势）
+  try {
+    state.audio = new TickEngine()
+  } catch (err) {
+    console.warn('[boot] 音频引擎创建失败', err)
   }
 
   // 初始化转盘
