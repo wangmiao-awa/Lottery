@@ -141,8 +141,25 @@ export class WheelRenderer {
     app.stage.addChild(this.root)
 
     this.bgLayer = new Container()
+    this.root.addChild(this.bgLayer)
+
+    /*
+     * ⚠️ 文字层必须是 stage 的直接子节点，**不能**放进会旋转的 root。
+     *
+     * 原因（这是个隐蔽的坐标系陷阱）：
+     *   若文字在 root 内，即使把每个字的 rotation 反转为 -phi 让它正立，
+     *   字符的**排版偏移量**（沿 x 轴铺开）仍在 root 的局部坐标系里，
+     *   会被 root 一起旋转。
+     *   结果：字形正立，但整串沿一条被旋转的斜线排列 ——
+     *        只有转到正上方（phi=0）时那串线才是水平的。
+     *
+     * 移出 root 后，每帧直接在世界坐标计算位置：
+     *   位置绕圆心公转 + 文字块自身保持水平。
+     */
     this.textLayer = new Container()
-    this.root.addChild(this.bgLayer, this.textLayer)
+    this.textLayer.x = this.size / 2
+    this.textLayer.y = this.size / 2
+    app.stage.addChild(this.textLayer)
 
     // 指针与遮罩挂在 stage（不随轮盘旋转）
     this.pointerLayer = new Container()
@@ -173,9 +190,10 @@ export class WheelRenderer {
   /** 设置旋转角（度） */
   setAngle(deg: number): void {
     this.phi = deg
+    // 背景层随盘旋转
     if (this.root) this.root.rotation = (deg * Math.PI) / 180
-    // 立即抵消父容器旋转，避免文字在下一帧前露出倾斜
-    this.updateTextUpright()
+    // 文字层不在 root 内，需按新角度重新排版（位置绕圆心公转，朝向保持水平）
+    this.layoutText(deg)
   }
 
   /** 设置角速度（度/秒），用于 LOD 与乱码开关 */
@@ -211,7 +229,8 @@ export class WheelRenderer {
   private onTick(deltaMs: number): void {
     const now = performance.now()
     if (this.scramble?.tick(now)) {
-      this.refreshTextContent()
+      // 乱码刷新：重算内容 + 位置（抖动）
+      this.layoutText()
     }
     void deltaMs
   }
@@ -233,14 +252,10 @@ export class WheelRenderer {
     layer.removeChildren().forEach((c) => c.destroy())
 
     /*
-     * 背景只保留三样东西，不画扇区分隔、不画多余的内圈线：
-     *   ① 整圆填充（基底，皮肤可覆盖）
-     *   ② 外沿细环（视觉边界）
-     *   ③ 中心圆盘（留空，指针指向更明确）
+     * 背景保持纯色 —— 不要扇区交替配色、不要分隔线。
      *
-     * 刻意不做的事：
-     *   · 不画 22 条扇区分隔线 —— 上一版显得很「满」，且与「只要名字」冲突
-     *   · 不画内圈描边 —— 会和中心圆盘形成两道同心线，看起来像双层环
+     * 用户明确：只要文字效果，背景留给皮肤自定义。
+     * 所以这里只画最简的环：纯色底 + 外沿 + 中心盘。
      */
 
     // ① 整圆基底
@@ -255,7 +270,7 @@ export class WheelRenderer {
     ring.stroke({ width: 2, color: 0x4f8cff, alpha: 0.5 })
     layer.addChild(ring)
 
-    // ③ 中心圆盘（无描边，纯色覆盖）
+    // ③ 中心圆盘
     const hub = new Graphics()
     hub.circle(0, 0, r.innerRadius * 0.92)
     hub.fill({ color: this.background, alpha: 1 })
@@ -263,18 +278,19 @@ export class WheelRenderer {
   }
 
   /**
-   * 构建文字节点 —— **逐字符渲染**。
+   * 构建文字节点 —— **水平排版 + 绕圆心公转**。
    *
-   * 为什么从「每槽一个 Text」改为「每槽每字符一个 Text」：
+   * 目标视觉（用户明确描述）：
+   *   · 文字横向排列（每个名字是一行横排的字）
+   *   · 整行绕转盘圆心公转
+   *   · 文字始终保持水平（不随旋转倾斜）
    *
-   *   需求：乱码要「字乱跳的感觉」。
+   * 实现关键：
+   *   文字层挂在 stage（不旋转），每帧在世界坐标里重新计算位置：
+   *     中心点 = (sin(θ)·R, −cos(θ)·R)   θ = 槽角 + phi
+   *     字符沿 x 轴铺开（水平），y 轴只用于抖动
    *
-   *   整串替换只能做到「内容在变」，字符位置是固定的，看起来是
-   *   「一段文字在闪烁」。真正像 MC §k 打散的，是**每个字符
-   *   都在独立抖动** —— 位置、内容同时变。
-   *
-   *   代价：节点数从 slots(22) 增加到 slots × 平均字数(≈88)，
-   *   Pixi 下仍是很轻的负载（每个 Text 是独立纹理，但字号小、数量百级）。
+   *   这样「位置在转、朝向不变」，就是用户要的效果。
    */
   private rebuildText(): void {
     const layer = this.textLayer
@@ -300,126 +316,134 @@ export class WheelRenderer {
     })
 
     const fontSize = Math.max(9, r.fontSize)
-    const textRadius = r.innerRadius + r.textRadius * 0.78
 
     for (let i = 0; i < geo.slots; i++) {
-      const name = this.names[i] ?? ''
-      const chars = [...name]
-      const angleRad = (i * geo.slotAngle * Math.PI) / 180
-      const cx = Math.sin(angleRad) * textRadius
-      const cy = -Math.cos(angleRad) * textRadius
-
-      // 整串的宽度（等宽近似：中文 1em，其余 0.55em）
-      let totalW = 0
-      for (const ch of chars) totalW += advanceOf(ch) * fontSize
-
+      const chars = [...(this.names[i] ?? '')]
       const nodes: Text[] = []
-      let acc = -totalW / 2
       for (const ch of chars) {
-        const w = advanceOf(ch) * fontSize
         const t = new Text({ text: ch, style })
         t.anchor.set(0.5)
-        // 初始位置：沿切向铺开（水平方向）
-        t.x = cx + acc + w / 2
-        t.y = cy
+        // 具体角度由 layoutText() 按屏幕角设置
         t.rotation = 0
         layer.addChild(t)
         nodes.push(t)
-        acc += w
       }
       this.charNodes.push(nodes)
-      this.textNodes.push(nodes[0]!) // 兼容旧接口：取首字符代表该槽
-      this.applySlotAlphaToSlot(i)
+      this.textNodes.push(nodes[0] ?? new Text({ text: '', style }))
     }
+    // 位置由 layoutText() 统一计算（依赖当前 phi）
+    this.layoutText()
   }
 
   /**
-   * 刷新文字内容（乱码/恢复）。
+   * 按当前旋转角排版全部文字（世界坐标）。
    *
-   * 逐字符更新：乱码时每个字符独立换字 + 独立抖动，
-   * 停转后恢复原文并按原始布局均匀铺开。
+   * 每帧调用（或 phi 变化时）。这是「文字水平 + 绕圆心公转」的核心。
+   *
+   * @param override 可选：用指定角度而非 this.phi（供 setAngle 立即生效）
    */
-  private refreshTextContent(): void {
-    if (!this.scramble) return
+  private layoutText(override?: number): void {
     const geo = this.geo
     const r = this.radius
     if (!geo || !r) return
 
-    const active = this.scramble.isActive
+    const phi = override ?? this.phi
     const fontSize = Math.max(9, r.fontSize)
-    const textRadius = r.innerRadius + r.textRadius * 0.78
+    const textRadius = r.innerRadius + r.textRadius * 0.5
+    const active = this.scramble?.isActive ?? false
+
+    /*
+     * 相邻槽位在圆周上的可用横向空间 = 该半径处的弧长。
+     *
+     * 问题：所有槽位用同一半径时，靠近顶部的相邻槽位
+     * 水平间距（≈ 弧长）可能小于文字宽度，造成重叠。
+     *
+     * 解法：逐槽计算允许的最大文字宽度 = 弧长 × 0.92，
+     *      若整串超宽则等比压缩（scale.x）。
+     *      这样每个名字都能完整显示且不撞邻居。
+     *
+     * 为什么不用「减小字号」：字号一改全部槽位都要重算且会变小很多，
+     * 而压缩只在个别过宽的槽位生效，整体观感更稳。
+     */
+    /*
+     * 可用宽度 = 弧长 × 0.80
+     *
+     * 与 planRadius 的 0.68 系数配合：字号已按 0.68 算好，
+     * 这里留 0.80 作为「个别超长名字」的兜底压缩阈值。
+     * 两个系数不一致时会出现「字号够小但仍被压缩」的矛盾。
+     */
+    const arcAtText = ((geo.slotAngle * Math.PI) / 180) * textRadius
+    const maxTextWidth = arcAtText * 0.8
 
     for (let i = 0; i < this.charNodes.length; i++) {
       const nodes = this.charNodes[i]!
       const name = this.names[i] ?? ''
       const chars = [...name]
-      const angleRad = (i * geo.slotAngle * Math.PI) / 180
-      const cx = Math.sin(angleRad) * textRadius
-      const cy = -Math.cos(angleRad) * textRadius
-
-      const display = active ? [...(this.scramble.getText(i) || name)] : chars
 
       /*
-       * 关键：**按原名字**的字符宽度类别分配槽位，而不是按乱码后的字符。
+       * 槽位的屏幕角 = 槽角 + 旋转角
        *
-       * 原因：乱码字符宽度不等（汉字 1em、字母 0.55em），
-       * 若按乱码字符算宽度，每次刷新整串总宽都会变，
-       * 导致文字左右跳动、甚至超出槽角撞到邻居。
+       * 角度约定：0° = 12 点方向，顺时针为正。
+       *   位置 = (sin θ · R, −cos θ · R)
+       *   文字行进方向 = (cos θ, sin θ)   ← 旋转 θ 后的原 x 轴
        *
-       * 用原名字的宽度固定「每字符占的格子」，乱码只是填进固定格子，
-       * 这样整串的起止位置始终稳定，只有内容在变 —— 这才是 MC 的观感。
+       * 于是：
+       *   θ=0°   顶部：位置在上方，文字水平正立
+       *   θ=90°  右侧：位置在右方，文字竖排（从上往下）
+       *   θ=180° 底部：位置在下方，文字倒置
+       *   θ=270° 左侧：位置在左方，文字竖排（从下往上）
+       *
+       * 这正是经典轮盘的排布：文字随位置旋转，不做任何反向抵消。
        */
+      const screenDeg = i * geo.slotAngle + phi
+      const angleRad = (screenDeg * Math.PI) / 180
+      const cx = Math.sin(angleRad) * textRadius
+      const cy = -Math.cos(angleRad) * textRadius
+      const dirX = Math.cos(angleRad)
+      const dirY = Math.sin(angleRad)
+
+      // 整串宽度（按原名字字宽固定格子）
       let totalW = 0
       for (const ch of chars) totalW += advanceOf(ch) * fontSize
 
+      /*
+       * 超宽压缩：整串宽度不能超过该槽位的横向可用空间。
+       * 压缩只作用于文字行进方向（沿切向），保持字形高度不变。
+       */
+      const squeeze = totalW > maxTextWidth ? maxTextWidth / totalW : 1
+
+      const display = active ? [...(this.scramble!.getText(i) || name)] : chars
       let acc = -totalW / 2
+
       for (let c = 0; c < nodes.length; c++) {
         const node = nodes[c]!
         const ch = display[c] ?? chars[c] ?? ''
-        // 格子宽度取原字符，不取乱码字符
         const w = advanceOf(chars[c] ?? ch) * fontSize
-        node.text = ch
-        // 抖动：乱码时加随机偏移，静止时归零
-        const [jx, jy] = active ? this.scramble.getJitter(i, c) : [0, 0]
-        node.x = cx + acc + w / 2 + jx! * fontSize
-        node.y = cy + jy! * fontSize
+
+        // 抖动（乱码时）
+        const [jx, jy] = active ? this.scramble!.getJitter(i, c) : [0, 0]
+
+        /*
+         * 沿切向铺开（应用 squeeze），并把抖动分解到「切向 / 径向」两个方向：
+         *   切向偏移 jx → 沿 dirX/dirY
+         *   径向偏移 jy → 沿法向 (-dirY, dirX)
+         */
+        const along = (acc + w / 2) * squeeze + jx * fontSize
+        const perp = jy * fontSize
+        node.x = cx + dirX * along - dirY * perp
+        node.y = cy + dirY * along + dirX * perp
+        // 关键：文字随位置旋转（不做反向抵消）
+        node.rotation = angleRad
+        node.scale.x = squeeze
+        node.scale.y = 1
+
+        if (active && node.text !== ch) node.text = ch
         acc += w
       }
-    }
-  }
 
-  /** 按屏幕角度应用某槽的透明度（应用到该槽全部字符） */
-  private applySlotAlphaToSlot(slotIndex: number): void {
-    const geo = this.geo
-    if (!geo) return
-    const screenAngle = normalizeAngle(slotIndex * geo.slotAngle + this.phi)
-    const a = hiddenAlpha(screenAngle)
-    const nodes = this.charNodes[slotIndex]
-    if (!nodes) return
-    for (const n of nodes) n.alpha = a
-  }
-
-  /** 每帧更新所有槽位的透明度（旋转后角度变化） */
-  private updateSlotAlphas(): void {
-    for (let i = 0; i < this.charNodes.length; i++) {
-      this.applySlotAlphaToSlot(i)
-    }
-  }
-
-  /**
-   * 让文字在屏幕上保持水平。
-   *
-   * 文字节点挂在会旋转的 root 容器下，视觉朝向 = root.rotation + text.rotation。
-   * 要让文字正立，需把每个节点的 rotation 设为 -root.rotation。
-   *
-   * 初版漏了这一步，表现为「文字跟着盘转成倾斜」，
-   * 而用户期望「位置绕圈、字保持水平」。
-   */
-  private updateTextUpright(): void {
-    if (!this.root) return
-    const counter = -this.root.rotation
-    for (const nodes of this.charNodes) {
-      for (const n of nodes) n.rotation = counter
+      // 透明度按屏幕角度（隐藏区渐隐）
+      const a = hiddenAlpha(normalizeAngle(screenDeg))
+      for (const n of nodes) n.alpha = a
     }
   }
 
@@ -428,7 +452,8 @@ export class WheelRenderer {
     if (!this.textLayer) return
     // 高速段：人眼看不清，直接隐藏文字节省开销
     this.textLayer.visible = this.lod !== 'high'
-    if (this.lod === 'low') this.refreshTextContent()
+    // 低速段恢复真实名字（乱码停止后 layoutText 会写回原文）
+    if (this.lod === 'low') this.layoutText()
   }
 
   private applyHighlight(): void {
@@ -533,10 +558,15 @@ export class WheelRenderer {
     }
   }
 
-  /** 每帧调用：更新透明度（旋转后角度变了） */
+  /**
+   * 每帧调用。
+   *
+   * 透明度与位置都依赖当前 phi，而 phi 在动画循环里由 setAngle 更新，
+   * 所以正常路径下 setAngle 已经完成了排版。
+   * 这里再 layoutText 一次是兜底：应对 phi 未变但抖动/内容需要刷新的情况。
+   */
   update(deltaMs: number): void {
     void deltaMs
-    this.updateSlotAlphas()
-    this.updateTextUpright()
+    this.layoutText()
   }
 }

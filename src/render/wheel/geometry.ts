@@ -165,25 +165,23 @@ export interface RadiusPlan {
 }
 
 /**
- * 计算字号与排版参数（**水平排版**）。
+ * 计算字号与排版参数（**切向排版 + 随位置旋转**）。
  *
- * 排版决策（2026-12 调整）：
- *   名字改为「水平排列」而非「沿半径书写」。这更符合阅读习惯，
- *   也让转盘视觉更干净。
+ * 参考视觉（用户指定）：
+ *   文字沿圆周切向排布，随位置旋转朝向 ——
+ *   顶部水平、右侧竖排、底部倒置、左侧竖排。
+ *   这是经典轮盘的做法。
  *
- * 代价与约束：水平排列时，文字沿**切向**展开，
- *   所以「最长名字的宽度」必须小于该半径处的槽弧长，否则相邻名字相撞。
+ * 唯一的绑定约束是**切向**：
+ *   一个槽位的弧长 = (slotAngle · π/180) · R
+ *   最长名字的宽度（字数 × 字号）必须小于该弧长，
+ *   否则相邻槽位的名字会连成一片、失去间隔。
  *
- *   槽角 16.364°、中径 297px 时弧长仅 84.8px：
- *     2 字 → 37.3px    3 字 → 24.9px
- *     4 字 → 18.7px    5 字 → 14.9px
+ * 中径 297px、22 槽 → 弧长 84.8px：
+ *   3 字 → 84.8 × 0.86 / 3 ≈ 24.3px
+ *   5 字 → 84.8 × 0.86 / 5 ≈ 14.6px
  *
- *   这就是「字号必须调小」的根本原因 —— 不是审美选择，是几何必然。
- *   径向排版能到 46.8px（5 字），但会牺牲阅读方向。
- *
- * @param canvasSize 画布边长
- * @param geo        几何参数（需含 maxNameChars）
- * @param horizontal 是否水平排版（默认 true）
+ * 这就是「字号必须跟着字数走」的根本原因。
  */
 export function planRadius(
   canvasSize: number,
@@ -201,12 +199,21 @@ export function planRadius(
 
   let fontSize: number
   if (horizontal) {
-    // 水平排版：文字宽度（≈字数 × 字号 × 0.92，中文近 1em）必须 < 弧长
-    // 0.88 为槽间留白系数
-    fontSize = Math.max(9, (arcAtMid * 0.88) / maxNameChars)
+    /*
+     * 切向排版（默认）：宽度受弧长限制。
+     * 0.68 为槽间留白系数 —— 留 32% 空隙让相邻名字分明。
+     *
+     * 为什么不是 0.86：那是按「弧长」算的，但文字块的**实际视觉边界**
+     * 比理论宽度大（字形左右各有留白、汉字又与数字宽度不同）。
+     * 0.86 实测只有 12px 间隙，字与字几乎贴在一起；
+     * 0.68 后间隙约 27px，视觉上每个名字清晰独立。
+     */
+    fontSize = Math.max(9, (arcAtMid * 0.68) / maxNameChars)
   } else {
-    // 径向排版（保留作备选）：字数 × 字号必须 < 径向长度
-    fontSize = Math.max(9, textRadius / (maxNameChars + 0.6))
+    // 径向排版（备选）：宽度受环带径向长度限制
+    const byRadial = (textRadius * 0.78) / maxNameChars
+    const byArc = arcAtMid * 0.78
+    fontSize = Math.max(9, Math.min(byRadial, byArc))
   }
 
   return { outerRadius, innerRadius, textRadius, fontSize }

@@ -131,7 +131,7 @@ test('pointerSlot：结果始终在 [0,slots)', () => {
   }
 })
 
-test('planRadius：水平排版字号受弧长约束', () => {
+test('planRadius：默认切向排版，字号由槽弧长决定', () => {
   const size = 900
   // 真实场景：22 槽（45–60 人），名字 3 字
   const names = Array.from({ length: 22 }, () => '三字名')
@@ -139,19 +139,41 @@ test('planRadius：水平排版字号受弧长约束', () => {
   assert.equal(geo.slots, 22)
   assert.equal(geo.maxNameChars, 3)
   const r = planRadius(size, geo)
-  // 槽角 16.364°、中径 297px → 弧长 84.8px，3 字时字号 ≈ 84.8×0.88/3 ≈ 24.9px
-  assert.ok(r.fontSize > 15 && r.fontSize < 30, `3 字字号 ${r.fontSize.toFixed(1)} 应在 15–30`)
+
+  /*
+   * 切向排版：文字沿圆周排开，宽度必须小于该槽位的弧长。
+   * 中径 297px、槽角 16.364° → 弧长 84.8px
+   * 字号 = 84.8 × 0.68 / 3 ≈ 19.2px（留 32% 间隙）
+   */
+  const midR = (r.outerRadius + r.innerRadius) / 2
+  const arc = ((geo.slotAngle * Math.PI) / 180) * midR
+  assert.ok(3 * r.fontSize < arc, `3 字宽 ${(3 * r.fontSize).toFixed(1)} 应小于弧长 ${arc.toFixed(1)}`)
+  // 且要有明显间隙，不能贴死
+  assert.ok(arc - 3 * r.fontSize > arc * 0.2, `间隙应占弧长 20% 以上`)
 })
 
-test('planRadius：人数少时槽角大，字号自然更大', () => {
+test('planRadius：切向排版下槽数越多字号越小', () => {
   const size = 900
-  // 5 人 → 5 槽，槽角 72°，弧长很大
   const few = Array.from({ length: 5 }, () => '三字名')
-  const rFew = planRadius(size, computeGeometryWithNames(few))
-  // 22 槽
   const many = Array.from({ length: 22 }, () => '三字名')
+  const rFew = planRadius(size, computeGeometryWithNames(few))
   const rMany = planRadius(size, computeGeometryWithNames(many))
-  assert.ok(rFew.fontSize > rMany.fontSize, `${rFew.fontSize.toFixed(1)} 应大于 ${rMany.fontSize.toFixed(1)}`)
+  // 槽角 72° vs 16.4°，弧长差 4.4 倍，字号应显著变小
+  assert.ok(rFew.fontSize > rMany.fontSize * 2, `5 槽字号 ${rFew.fontSize.toFixed(1)} 应远大于 22 槽 ${rMany.fontSize.toFixed(1)}`)
+})
+
+test('planRadius：切向排版下环带总宽不超周长', () => {
+  const size = 900
+  const names = Array.from({ length: 22 }, () => '四个字的名字')
+  const geo = computeGeometryWithNames(names)
+  const r = planRadius(size, geo)
+  const midR = (r.outerRadius + r.innerRadius) / 2
+  const circumference = 2 * Math.PI * midR
+  const totalWidth = geo.slots * geo.maxNameChars! * r.fontSize
+  assert.ok(
+    totalWidth < circumference,
+    `22 个名字总宽 ${totalWidth.toFixed(0)} 应小于周长 ${circumference.toFixed(0)}`,
+  )
 })
 
 test('planRadius：水平排版字数越多字号越小', () => {
@@ -165,15 +187,17 @@ test('planRadius：水平排版字数越多字号越小', () => {
   }
 })
 
-test('planRadius：水平排版 vs 径向排版（径向字号更大但会倒置）', () => {
+test('planRadius：切向 vs 径向（径向字号更大，但排版方向不同）', () => {
   const size = 900
   const names = Array.from({ length: 22 }, () => '五个字名字')
   const geo = computeGeometryWithNames(names)
-  const h = planRadius(size, geo, true)
-  const v = planRadius(size, geo, false)
-  assert.ok(v.fontSize > h.fontSize, `径向 ${v.fontSize.toFixed(1)} 应大于水平 ${h.fontSize.toFixed(1)}`)
-  // 水平排版 5 字约 14.9px
-  assert.ok(h.fontSize > 12 && h.fontSize < 18, `5 字水平字号 ${h.fontSize.toFixed(1)} 应在 12–18`)
+  const tangent = planRadius(size, geo, true)
+  const radial = planRadius(size, geo, false)
+  // 径向沿环带铺开（234px），切向只有弧长（84.8px），径向必然更大
+  assert.ok(
+    radial.fontSize > tangent.fontSize,
+    `径向 ${radial.fontSize.toFixed(1)} 应大于切向 ${tangent.fontSize.toFixed(1)}`,
+  )
 })
 
 test('planRadius：外半径 > 内半径 > 0', () => {
