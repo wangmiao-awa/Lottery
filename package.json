@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "license": "MIT",
+  "author": "wangmiao-awa",
   "description": "抽奖软件 — 真随机、可验证、单次不重复",
   "engines": {
     "node": ">=22.6.0"
