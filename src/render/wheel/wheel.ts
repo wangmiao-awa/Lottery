@@ -49,6 +49,17 @@ import {
 } from './geometry.ts'
 import { ScrambleField } from './scramble.ts'
 
+/** 单字符宽度（以字号为单位）：中文全角 1em，其余半角 0.55em */
+function advanceOf(ch: string): number {
+  const code = ch.codePointAt(0) ?? 0
+  const cjk =
+    (code >= 0x4e00 && code <= 0x9fff) ||
+    (code >= 0x3400 && code <= 0x4dbf) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0x3000 && code <= 0x303f) // 全角标点
+  return cjk ? 1 : 0.55
+}
+
 /** 渲染分级阈值（转/秒） */
 export const LOD_HIGH = 4
 export const LOD_LOW = 0.5
@@ -86,6 +97,11 @@ export class WheelRenderer {
   private maskLayer: Graphics | null = null
 
   private textNodes: Text[] = []
+  /**
+   * 逐字符节点：charNodes[槽][字符]。
+   * 用于实现「字乱跳」——每个字符独立换字、独立抖动。
+   */
+  private charNodes: Text[][] = []
   private names: string[] = []
   private geo: WheelGeometry | null = null
   private radius: ReturnType<typeof planRadius> | null = null
@@ -158,6 +174,8 @@ export class WheelRenderer {
   setAngle(deg: number): void {
     this.phi = deg
     if (this.root) this.root.rotation = (deg * Math.PI) / 180
+    // 立即抵消父容器旋转，避免文字在下一帧前露出倾斜
+    this.updateTextUpright()
   }
 
   /** 设置角速度（度/秒），用于 LOD 与乱码开关 */
@@ -244,95 +262,164 @@ export class WheelRenderer {
     layer.addChild(hub)
   }
 
-  /** 构建文字节点（径向排版） */
+  /**
+   * 构建文字节点 —— **逐字符渲染**。
+   *
+   * 为什么从「每槽一个 Text」改为「每槽每字符一个 Text」：
+   *
+   *   需求：乱码要「字乱跳的感觉」。
+   *
+   *   整串替换只能做到「内容在变」，字符位置是固定的，看起来是
+   *   「一段文字在闪烁」。真正像 MC §k 打散的，是**每个字符
+   *   都在独立抖动** —— 位置、内容同时变。
+   *
+   *   代价：节点数从 slots(22) 增加到 slots × 平均字数(≈88)，
+   *   Pixi 下仍是很轻的负载（每个 Text 是独立纹理，但字号小、数量百级）。
+   */
   private rebuildText(): void {
     const layer = this.textLayer
     const geo = this.geo
     const r = this.radius
     if (!layer || !geo || !r) return
 
-    for (const t of this.textNodes) t.destroy()
+    for (const nodes of this.charNodes) {
+      for (const n of nodes) n.destroy()
+    }
+    this.charNodes = []
     this.textNodes = []
     layer.removeChildren()
 
-    /*
-     * 字体选择对 §k 效果至关重要：
-     *
-     * MC 的混淆之所以「像」，核心是**等宽**——每个字符占同样宽度，
-     * 所以整行在刷新时不会左右抖动，只看到内容在变。
-     *
-     * 用等宽字体（Consolas 的 CJK 回退到系统等宽），
-     * 并设定固定对齐，避免字符宽度差异导致的横向跳动。
-     */
     const style = new TextStyle({
+      // 等宽字体：让每个字符占据固定宽度，抖动时不会互相挤
       fontFamily: 'Consolas, "Courier New", "Microsoft YaHei", monospace',
       fontSize: Math.max(9, r.fontSize),
       fill: 0xffffff,
       fontWeight: '500',
       align: 'center',
-      // 固定 letterSpacing 让刷新时宽度稳定
       letterSpacing: 0,
     })
 
+    const fontSize = Math.max(9, r.fontSize)
+    const textRadius = r.innerRadius + r.textRadius * 0.78
+
     for (let i = 0; i < geo.slots; i++) {
-      const t = new Text({ text: this.names[i] ?? '', style })
-      /*
-       * 水平排版：文字始终保持正立，只随槽位绕圆心分布。
-       *
-       * 与径向排版的区别：
-       *   · 径向：文字沿半径书写，rotation = angleRad − 90°，底部文字倒置
-       *   · 水平：文字正立，只改位置不改朝向，阅读方向一致
-       *
-       * 代价：文字沿切向展开，宽度受槽弧长限制，字号必须更小
-       *      （5 字时 14.9px vs 径向的 46.8px）。这是几何必然，不是审美取舍。
-       *
-       * 位置取「文字带」的中间半径：既不在内圈边缘也不贴外沿，
-       * 让名字成为环带中央的视觉主体。
-       */
-      t.anchor.set(0.5)
+      const name = this.names[i] ?? ''
+      const chars = [...name]
       const angleRad = (i * geo.slotAngle * Math.PI) / 180
-      /*
-       * 文字半径：贴近外沿而非环带中线。
-       *
-       * 初版取 (outer + inner)/2 = 297px，结果名字挤在中部，
-       * 外沿留出大片空白，视觉重心塌陷。
-       *
-       * 改为取环带靠外的位置（约 78% 处），两个好处：
-       *   · 名字贴近外沿，转盘外圈的信息密度与面积匹配
-       *   · 中心留出更大的空区，指针指向更明确，也为皮肤留出装饰空间
-       */
-      const textRadius = r.innerRadius + r.textRadius * 0.78
-      t.x = Math.sin(angleRad) * textRadius
-      t.y = -Math.cos(angleRad) * textRadius
-      // 关键：不设 rotation，保持水平
-      layer.addChild(t)
-      this.textNodes.push(t)
-      this.applySlotAlpha(t, i)
+      const cx = Math.sin(angleRad) * textRadius
+      const cy = -Math.cos(angleRad) * textRadius
+
+      // 整串的宽度（等宽近似：中文 1em，其余 0.55em）
+      let totalW = 0
+      for (const ch of chars) totalW += advanceOf(ch) * fontSize
+
+      const nodes: Text[] = []
+      let acc = -totalW / 2
+      for (const ch of chars) {
+        const w = advanceOf(ch) * fontSize
+        const t = new Text({ text: ch, style })
+        t.anchor.set(0.5)
+        // 初始位置：沿切向铺开（水平方向）
+        t.x = cx + acc + w / 2
+        t.y = cy
+        t.rotation = 0
+        layer.addChild(t)
+        nodes.push(t)
+        acc += w
+      }
+      this.charNodes.push(nodes)
+      this.textNodes.push(nodes[0]!) // 兼容旧接口：取首字符代表该槽
+      this.applySlotAlphaToSlot(i)
     }
   }
 
-  /** 刷新文字内容（乱码/恢复） */
+  /**
+   * 刷新文字内容（乱码/恢复）。
+   *
+   * 逐字符更新：乱码时每个字符独立换字 + 独立抖动，
+   * 停转后恢复原文并按原始布局均匀铺开。
+   */
   private refreshTextContent(): void {
     if (!this.scramble) return
-    const texts = this.scramble.getAll()
-    for (let i = 0; i < this.textNodes.length; i++) {
-      this.textNodes[i]!.text = texts[i] ?? ''
+    const geo = this.geo
+    const r = this.radius
+    if (!geo || !r) return
+
+    const active = this.scramble.isActive
+    const fontSize = Math.max(9, r.fontSize)
+    const textRadius = r.innerRadius + r.textRadius * 0.78
+
+    for (let i = 0; i < this.charNodes.length; i++) {
+      const nodes = this.charNodes[i]!
+      const name = this.names[i] ?? ''
+      const chars = [...name]
+      const angleRad = (i * geo.slotAngle * Math.PI) / 180
+      const cx = Math.sin(angleRad) * textRadius
+      const cy = -Math.cos(angleRad) * textRadius
+
+      const display = active ? [...(this.scramble.getText(i) || name)] : chars
+
+      /*
+       * 关键：**按原名字**的字符宽度类别分配槽位，而不是按乱码后的字符。
+       *
+       * 原因：乱码字符宽度不等（汉字 1em、字母 0.55em），
+       * 若按乱码字符算宽度，每次刷新整串总宽都会变，
+       * 导致文字左右跳动、甚至超出槽角撞到邻居。
+       *
+       * 用原名字的宽度固定「每字符占的格子」，乱码只是填进固定格子，
+       * 这样整串的起止位置始终稳定，只有内容在变 —— 这才是 MC 的观感。
+       */
+      let totalW = 0
+      for (const ch of chars) totalW += advanceOf(ch) * fontSize
+
+      let acc = -totalW / 2
+      for (let c = 0; c < nodes.length; c++) {
+        const node = nodes[c]!
+        const ch = display[c] ?? chars[c] ?? ''
+        // 格子宽度取原字符，不取乱码字符
+        const w = advanceOf(chars[c] ?? ch) * fontSize
+        node.text = ch
+        // 抖动：乱码时加随机偏移，静止时归零
+        const [jx, jy] = active ? this.scramble.getJitter(i, c) : [0, 0]
+        node.x = cx + acc + w / 2 + jx! * fontSize
+        node.y = cy + jy! * fontSize
+        acc += w
+      }
     }
   }
 
-  /** 按屏幕角度应用槽位透明度 */
-  private applySlotAlpha(node: Text, slotIndex: number): void {
+  /** 按屏幕角度应用某槽的透明度（应用到该槽全部字符） */
+  private applySlotAlphaToSlot(slotIndex: number): void {
     const geo = this.geo
     if (!geo) return
-    // 槽位的屏幕角 = 槽角 + 当前旋转
     const screenAngle = normalizeAngle(slotIndex * geo.slotAngle + this.phi)
-    node.alpha = hiddenAlpha(screenAngle)
+    const a = hiddenAlpha(screenAngle)
+    const nodes = this.charNodes[slotIndex]
+    if (!nodes) return
+    for (const n of nodes) n.alpha = a
   }
 
   /** 每帧更新所有槽位的透明度（旋转后角度变化） */
   private updateSlotAlphas(): void {
-    for (let i = 0; i < this.textNodes.length; i++) {
-      this.applySlotAlpha(this.textNodes[i]!, i)
+    for (let i = 0; i < this.charNodes.length; i++) {
+      this.applySlotAlphaToSlot(i)
+    }
+  }
+
+  /**
+   * 让文字在屏幕上保持水平。
+   *
+   * 文字节点挂在会旋转的 root 容器下，视觉朝向 = root.rotation + text.rotation。
+   * 要让文字正立，需把每个节点的 rotation 设为 -root.rotation。
+   *
+   * 初版漏了这一步，表现为「文字跟着盘转成倾斜」，
+   * 而用户期望「位置绕圈、字保持水平」。
+   */
+  private updateTextUpright(): void {
+    if (!this.root) return
+    const counter = -this.root.rotation
+    for (const nodes of this.charNodes) {
+      for (const n of nodes) n.rotation = counter
     }
   }
 
@@ -345,14 +432,14 @@ export class WheelRenderer {
   }
 
   private applyHighlight(): void {
-    const geo = this.geo
-    if (!geo) return
-    for (let i = 0; i < this.textNodes.length; i++) {
-      const node = this.textNodes[i]!
+    // 高亮作用于整槽的全部字符
+    for (let i = 0; i < this.charNodes.length; i++) {
+      const nodes = this.charNodes[i]!
       const hasHighlight = this.highlightOn && i === this.highlightSlot
-      node.style.fill = hasHighlight ? 0xffe066 : 0xffffff
-      if (hasHighlight) node.scale.set(1.15)
-      else node.scale.set(1)
+      for (const node of nodes) {
+        node.style.fill = hasHighlight ? 0xffe066 : 0xffffff
+        node.scale.set(hasHighlight ? 1.15 : 1)
+      }
     }
   }
 
@@ -450,5 +537,6 @@ export class WheelRenderer {
   update(deltaMs: number): void {
     void deltaMs
     this.updateSlotAlphas()
+    this.updateTextUpright()
   }
 }

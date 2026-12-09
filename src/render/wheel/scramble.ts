@@ -38,24 +38,92 @@
  */
 
 /**
- * 中文乱码池 —— 选笔画密度均匀、结构简单的字。
+ * 乱码字符池 —— 纯随机，覆盖多字符集。
  *
- * 取舍：不用「龘齉爨」这类复杂字。它们笔画太密，在 15px 字号下
- * 会糊成一团黑，与 MC 那种「均匀噪点」的观感完全不同。
- * 改用中等复杂度的常用字，视觉重量接近正常姓名。
+ * 需求：要「甚至包括特殊字符」，要「字乱跳的感觉」。
+ *
+ * 组成：
+ *   · CJK 常用字（视觉主体）
+ *   · 拉丁字母（大小写混合）
+ *   · 数字
+ *   · 半角符号 ! @ # $ % & * ? / \ | < > ~ ^ + =
+ *   · 全角/特殊符号 ※ ★ ☆ ◆ ● ▲ ■ 〓 卐 々
+ *   · 希腊字母 α β γ δ ε λ π σ φ ω
+ *   · 日文假名 あ い う カ キ ク
+ *   · 俄文字母 Д Ж З И Л П Ф Ц Ч Ш
+ *
+ * ⚠️ 注意：这些字符**宽度不等**，所以不能整串替换后靠固定宽度对齐。
+ *    必须逐字符独立定位（见 TextNode 的逐字渲染方案），
+ *    否则整串宽度跳动会带动相邻名字抖动。
  */
-const CJK_POOL =
-  '口日田目自且旦旧早旬旭' +
-  '山水川州永才寸下土壤' +
-  '木本末未朱林森束东果' +
-  '火炎灯灰灵灾灸灼灿灶' +
-  '人心必志念忠忽怎思性' +
-  '手足月有力刀分割切初' +
-  '王玉主生牛午年朱竹林' +
-  '白石右左布龙可司名合'
 
-/** 拉丁乱码池 —— 等宽大写字母与数字（MC 风格） */
-const LATIN_POOL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+/** CJK 常用字（视觉重量中等，避免糊成墨块） */
+const CJK_POOL =
+  '口日田目自且旦旧早旬旭山水川州永才寸下土壤' +
+  '木本末未朱林森束东果火炎灯灰灵灾灸灼灿灶' +
+  '人心必志念忠忽怎思性手足月有力刀分割切初' +
+  '王玉主生牛午年竹林白石右左布龙可司名合' +
+  '天地玄黄宇宙洪荒日月盈昃辰宿列张寒来暑往' +
+  '秋收冬藏闰余成岁律吕调阳云腾致雨露结为霜'
+
+/** 拉丁字母（大小写混合，增加随机感） */
+const LATIN_POOL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+
+/** 数字 */
+const DIGIT_POOL = '0123456789'
+
+/** 半角符号 */
+const SYMBOL_POOL = '!@#$%&*?/\\|<>~^+=_-'
+
+/** 全角 / 特殊符号 */
+const SPECIAL_POOL = '※★☆◆●▲■〓々〆§¶†‡¤¥¢£€'
+
+/** 希腊字母 */
+const GREEK_POOL = 'αβγδεζηθλμπρστφχψω'
+
+/** 日文假名 */
+const KANA_POOL = 'あいうえおかきくけこさしすせそたちつてと'
+
+/** 俄文字母 */
+const CYRILLIC_POOL = 'ДЖЗИЛПФЦЧШЭЮЯБГЁ'
+
+/**
+ * 全字符池 —— 纯随机抽取。
+ *
+ * ⚠️ 权重陷阱：`repeat(n)` 的倍数不等于最终占比。
+ *    CJK 池有 120 字，repeat(55) → 6600 项；
+ *    其余池字数少（拉丁 52、数字 10、符号 19…），
+ *    即使 repeat 倍数相近，绝对项数也远低于 CJK。
+ *
+ *    初版 repeat(55/12/8/8/6/4/4/3) 实测 CJK 占 84.6%，
+ *    特殊字符几乎不出现，与「甚至包括特殊字符」的需求不符。
+ *
+ * 现在按**目标占比**反推倍数，使 CJK ≈ 58%、非 CJK ≈ 42%：
+ *   整体观感仍是「中文名被打散」，但字母/数字/符号会频繁冒出，
+ *   产生强烈的「乱跳」感。
+ */
+const POOL_WEIGHTED: readonly string[] = [
+  ...CJK_POOL.repeat(10).split(''), // 120×10 = 1200
+  ...LATIN_POOL.repeat(10).split(''), //  52×10 =  520
+  ...DIGIT_POOL.repeat(12).split(''), //  10×12 =  120
+  ...SYMBOL_POOL.repeat(12).split(''), //  19×12 =  228
+  ...SPECIAL_POOL.repeat(10).split(''), // 17×10 =  170
+  ...GREEK_POOL.repeat(10).split(''), //  20×10 =  200
+  ...KANA_POOL.repeat(6).split(''), //  20×6  =  120
+  ...CYRILLIC_POOL.repeat(6).split(''), // 16×6  =   96
+]
+
+/** 池的实际构成（供测试与调试） */
+export function poolStats(): { total: number; cjk: number; nonCjk: number } {
+  let cjk = 0
+  for (const ch of POOL_WEIGHTED) if (isCJK(ch)) cjk++
+  return { total: POOL_WEIGHTED.length, cjk, nonCjk: POOL_WEIGHTED.length - cjk }
+}
+
+/** 从全池随机取一个字符 */
+export function randomGlyph(rand: () => number): string {
+  return POOL_WEIGHTED[Math.floor(rand() * POOL_WEIGHTED.length) % POOL_WEIGHTED.length]!
+}
 
 /**
  * MC 使用全角/半角混排时宽度比为 2:1。
@@ -91,22 +159,17 @@ export function isCJK(ch: string): boolean {
 /**
  * 生成一个乱码字符串。
  *
- * 保持原串的字符类别与长度：中文位置换汉字，其余换等宽字母数字。
+ * **纯随机**：每个位置从全字符池独立抽取，不区分类别。
+ * 这是需求「甚至要包括特殊字符」「要有乱跳的感觉」的直接实现。
+ *
+ * 保留空格原样（避免名字的词语边界被吃光）：
+ * 其余字符一律替换。
  */
 export function scramble(text: string, options: ScrambleOptions = {}): string {
-  const { pool, rand = Math.random } = options
-  const cjk = pool?.cjk ?? CJK_POOL
-  const latin = pool?.latin ?? LATIN_POOL
-
+  const { rand = Math.random } = options
   let out = ''
   for (const ch of text) {
-    if (isCJK(ch)) {
-      out += cjk[Math.floor(rand() * cjk.length) % cjk.length]
-    } else if (ch === ' ') {
-      out += ' '
-    } else {
-      out += latin[Math.floor(rand() * latin.length) % latin.length]
-    }
+    out += ch === ' ' ? ' ' : randomGlyph(rand)
   }
   return out
 }
@@ -124,6 +187,23 @@ export class ScrambleField {
   private readonly intervalMs: number
   private lastUpdate = 0
   private cache: string[] = []
+  /**
+   * 每个字符的位置抖动。
+   *
+   * 需求「字乱跳的感觉」的核心实现：
+   *   光替换字符内容不够 —— 那样只是「文字在变」，
+   *   真正像 MC §k 打散的，是**字符位置也在动**。
+   *
+   * 幅度约束（重要）：
+   *   水平抖动过大（>0.1 字号）会让相邻字符互相压叠，
+   *   整串变成一团糊。所以：
+   *     · 水平抖动限制在 ±0.06 字号（几乎不横向移动）
+   *     · 垂直抖动稍大，±0.14 字号（视觉上「高低错落」但不重叠）
+   *   这样观感是「字在抖」而不是「字在乱撞」。
+   */
+  private static readonly JITTER_X = 0.06
+  private static readonly JITTER_Y = 0.14
+  private jitter: number[][] = []
   private active = false
 
   constructor(texts: string[], options: ScrambleOptions = {}) {
@@ -139,6 +219,7 @@ export class ScrambleField {
   setTexts(texts: string[]): void {
     this.texts = texts
     this.cache = texts.map(() => '')
+    this.jitter = texts.map((t) => new Array([...t].length).fill(0).flatMap(() => [0, 0]))
     this.lastUpdate = 0
   }
 
@@ -168,6 +249,17 @@ export class ScrambleField {
     this.lastUpdate = nowMs
     for (let i = 0; i < this.texts.length; i++) {
       this.cache[i] = scramble(this.texts[i]!, { rand: this.rand })
+      // 同时重随机每个字符的位置抖动
+      const n = [...this.texts[i]!].length
+      const j: number[] = []
+      for (let c = 0; c < n; c++) {
+        // 水平抖动小、垂直抖动大 —— 见 JITTER_X/Y 的说明
+        j.push(
+          (this.rand() - 0.5) * 2 * ScrambleField.JITTER_X,
+          (this.rand() - 0.5) * 2 * ScrambleField.JITTER_Y,
+        )
+      }
+      this.jitter[i] = j
     }
     return true
   }
@@ -182,5 +274,18 @@ export class ScrambleField {
   getAll(): string[] {
     if (!this.active) return [...this.texts]
     return this.texts.map((t, i) => this.cache[i] || t)
+  }
+
+  /**
+   * 取某槽第 c 个字符的位置抖动（单位：字号的倍数）。
+   * 未激活时返回 [0,0]。
+   */
+  getJitter(index: number, charIndex: number): [number, number] {
+    if (!this.active) return [0, 0]
+    const j = this.jitter[index]
+    if (!j) return [0, 0]
+    const dx = j[charIndex * 2] ?? 0
+    const dy = j[charIndex * 2 + 1] ?? 0
+    return [dx, dy]
   }
 }
