@@ -165,35 +165,49 @@ export interface RadiusPlan {
 }
 
 /**
- * 计算字号与排版参数。
+ * 计算字号与排版参数（**水平排版**）。
  *
- * 关键：径向排版时，文字有两个约束**同时**生效：
+ * 排版决策（2026-12 调整）：
+ *   名字改为「水平排列」而非「沿半径书写」。这更符合阅读习惯，
+ *   也让转盘视觉更干净。
  *
- *   ① 切向约束：字号（≈文字高度）必须小于该半径处的槽弧长
- *      否则相邻两个名字会叠在一起
+ * 代价与约束：水平排列时，文字沿**切向**展开，
+ *   所以「最长名字的宽度」必须小于该半径处的槽弧长，否则相邻名字相撞。
  *
- *   ② 径向约束：最长名字的总宽度（字数 × 字号）必须塞进内圈到外圈
- *      否则名字会被裁掉或压到相邻槽位
+ *   槽角 16.364°、中径 297px 时弧长仅 84.8px：
+ *     2 字 → 37.3px    3 字 → 24.9px
+ *     4 字 → 18.7px    5 字 → 14.9px
  *
- * 初版只考虑了 ①，导致字形溢出（"同学48" 5 字 × 47px = 235px > 234px）。
+ *   这就是「字号必须调小」的根本原因 —— 不是审美选择，是几何必然。
+ *   径向排版能到 46.8px（5 字），但会牺牲阅读方向。
+ *
+ * @param canvasSize 画布边长
+ * @param geo        几何参数（需含 maxNameChars）
+ * @param horizontal 是否水平排版（默认 true）
  */
-export function planRadius(canvasSize: number, geo: WheelGeometry): RadiusPlan {
+export function planRadius(
+  canvasSize: number,
+  geo: WheelGeometry,
+  horizontal = true,
+): RadiusPlan {
   const outerRadius = canvasSize * 0.46
   const innerRadius = canvasSize * 0.20
   const textRadius = outerRadius - innerRadius
 
-  // ① 切向约束：该半径处弧长
   const midRadius = (outerRadius + innerRadius) / 2
   const arcAtMid = ((geo.slotAngle * Math.PI) / 180) * midRadius
-  const byArc = arcAtMid * 0.5 // 留 50% 余量，避免相邻名字视觉粘连
 
-  // ② 径向约束：按最长名字的平均字数估算
-  //    中文名字常见 2–5 字，这里用 maxNameChars 传入更准；
-  //    无该信息时按 4 字估（DESIGN.md 场景是中文姓名）
   const maxNameChars = geo.maxNameChars ?? 4
-  const byRadius = textRadius / (maxNameChars + 0.6) // 0.6 为段间留白
 
-  const fontSize = Math.max(9, Math.min(byArc, byRadius))
+  let fontSize: number
+  if (horizontal) {
+    // 水平排版：文字宽度（≈字数 × 字号 × 0.92，中文近 1em）必须 < 弧长
+    // 0.88 为槽间留白系数
+    fontSize = Math.max(9, (arcAtMid * 0.88) / maxNameChars)
+  } else {
+    // 径向排版（保留作备选）：字数 × 字号必须 < 径向长度
+    fontSize = Math.max(9, textRadius / (maxNameChars + 0.6))
+  }
 
   return { outerRadius, innerRadius, textRadius, fontSize }
 }

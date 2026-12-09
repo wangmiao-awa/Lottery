@@ -98,3 +98,33 @@ test('ScrambleField：25Hz 下 1 秒刷新约 25 次', () => {
   }
   assert.ok(refreshes >= 22 && refreshes <= 27, `实际刷新 ${refreshes} 次`)
 })
+
+test('ScrambleField：默认 20Hz（对齐 MC 的实际混淆频率）', () => {
+  const f = new ScrambleField(['测试'])
+  f.start()
+  // 首帧刷新
+  f.tick(1000)
+  // 50ms 一个周期：1050 应刷新，1020 不应
+  assert.equal(f.tick(1020), false, '20ms 时未到周期')
+  assert.equal(f.tick(1050), true, '50ms 时到达周期')
+})
+
+test('乱码字符池不含笔画过密的字（视觉重量均匀）', () => {
+  // 这些字笔画极密，在 15px 下会糊成黑块，与 MC 的均匀噪点观感不符
+  const tooDense = ['龘', '齉', '爨', '灪', '麤', '彠', '靐', '齾']
+  const seen = new Set<string>()
+  for (let i = 0; i < 400; i++) {
+    for (const ch of scramble('四个中文字')) seen.add(ch)
+  }
+  for (const d of tooDense) {
+    assert.ok(!seen.has(d), `字符池不应包含笔画过密的「${d}」`)
+  }
+})
+
+test('乱码以固定池替换：多次采样应覆盖到池内多个字符', () => {
+  const seen = new Set<string>()
+  for (let i = 0; i < 300; i++) {
+    for (const ch of scramble('六个中文字符')) seen.add(ch)
+  }
+  assert.ok(seen.size > 40, `300 次采样只出现 ${seen.size} 种字符，池太小`)
+})

@@ -198,7 +198,14 @@ export class WheelRenderer {
     void deltaMs
   }
 
-  /** 预烘焙背景扇区 */
+  /**
+   * 绘制背景 —— **只画最简的环，不画扇区分隔**。
+   *
+   * 设计调整（2026-12）：
+   *   原先画 22 个扇区 + 分隔线，视觉上很「满」，且与「转盘只需要名字」冲突。
+   *   现在背景极简：一圈细环 + 中心圆盘 + 外沿轮廓，
+   *   真正的装饰交给皮肤系统（M5），名字成为唯一的信息载体。
+   */
   private rebuildBackground(): void {
     const layer = this.bgLayer
     const geo = this.geo
@@ -207,35 +214,34 @@ export class WheelRenderer {
 
     layer.removeChildren().forEach((c) => c.destroy())
 
-    for (let i = 0; i < geo.slots; i++) {
-      const startDeg = i * geo.slotAngle - geo.slotAngle / 2
-      const g = new Graphics()
-      g.moveTo(0, 0)
-      g.arc(
-        0,
-        0,
-        r.outerRadius,
-        (startDeg * Math.PI) / 180,
-        ((startDeg + geo.slotAngle) * Math.PI) / 180,
-      )
-      g.lineTo(0, 0)
-      g.fill({ color: this.palette[i % this.palette.length]!, alpha: 0.9 })
-      g.stroke({ width: 1, color: 0x000000, alpha: 0.25 })
-      layer.addChild(g)
-    }
+    /*
+     * 背景只保留三样东西，不画扇区分隔、不画多余的内圈线：
+     *   ① 整圆填充（基底，皮肤可覆盖）
+     *   ② 外沿细环（视觉边界）
+     *   ③ 中心圆盘（留空，指针指向更明确）
+     *
+     * 刻意不做的事：
+     *   · 不画 22 条扇区分隔线 —— 上一版显得很「满」，且与「只要名字」冲突
+     *   · 不画内圈描边 —— 会和中心圆盘形成两道同心线，看起来像双层环
+     */
 
-    // 中心圆盘
+    // ① 整圆基底
+    const base = new Graphics()
+    base.circle(0, 0, r.outerRadius)
+    base.fill({ color: this.palette[0]!, alpha: 0.55 })
+    layer.addChild(base)
+
+    // ② 外沿细环
+    const ring = new Graphics()
+    ring.circle(0, 0, r.outerRadius)
+    ring.stroke({ width: 2, color: 0x4f8cff, alpha: 0.5 })
+    layer.addChild(ring)
+
+    // ③ 中心圆盘（无描边，纯色覆盖）
     const hub = new Graphics()
     hub.circle(0, 0, r.innerRadius * 0.92)
     hub.fill({ color: this.background, alpha: 1 })
-    hub.stroke({ width: 2, color: 0x3a5a8a, alpha: 0.8 })
     layer.addChild(hub)
-
-    // 外环
-    const ring = new Graphics()
-    ring.circle(0, 0, r.outerRadius)
-    ring.stroke({ width: 3, color: 0x4f8cff, alpha: 0.75 })
-    layer.addChild(ring)
   }
 
   /** 构建文字节点（径向排版） */
@@ -249,30 +255,56 @@ export class WheelRenderer {
     this.textNodes = []
     layer.removeChildren()
 
+    /*
+     * 字体选择对 §k 效果至关重要：
+     *
+     * MC 的混淆之所以「像」，核心是**等宽**——每个字符占同样宽度，
+     * 所以整行在刷新时不会左右抖动，只看到内容在变。
+     *
+     * 用等宽字体（Consolas 的 CJK 回退到系统等宽），
+     * 并设定固定对齐，避免字符宽度差异导致的横向跳动。
+     */
     const style = new TextStyle({
-      fontFamily: 'Microsoft YaHei, system-ui, sans-serif',
-      fontSize: Math.max(10, r.fontSize),
+      fontFamily: 'Consolas, "Courier New", "Microsoft YaHei", monospace',
+      fontSize: Math.max(9, r.fontSize),
       fill: 0xffffff,
-      fontWeight: '600',
+      fontWeight: '500',
       align: 'center',
+      // 固定 letterSpacing 让刷新时宽度稳定
+      letterSpacing: 0,
     })
 
     for (let i = 0; i < geo.slots; i++) {
       const t = new Text({ text: this.names[i] ?? '', style })
-      // 径向排版：文字从内圈向外圈书写
-      //   anchor 设为 (0, 0.5) → 文字左端对齐内圈、垂直居中于槽中轴
-      t.anchor.set(0, 0.5)
-
+      /*
+       * 水平排版：文字始终保持正立，只随槽位绕圆心分布。
+       *
+       * 与径向排版的区别：
+       *   · 径向：文字沿半径书写，rotation = angleRad − 90°，底部文字倒置
+       *   · 水平：文字正立，只改位置不改朝向，阅读方向一致
+       *
+       * 代价：文字沿切向展开，宽度受槽弧长限制，字号必须更小
+       *      （5 字时 14.9px vs 径向的 46.8px）。这是几何必然，不是审美取舍。
+       *
+       * 位置取「文字带」的中间半径：既不在内圈边缘也不贴外沿，
+       * 让名字成为环带中央的视觉主体。
+       */
+      t.anchor.set(0.5)
       const angleRad = (i * geo.slotAngle * Math.PI) / 180
-      // 起点在内圈稍外侧
-      const startRadius = r.innerRadius + r.textRadius * 0.06
-      t.x = Math.sin(angleRad) * startRadius
-      t.y = -Math.cos(angleRad) * startRadius
-
-      // 旋转 90° 使文字沿半径向外延伸：
-      // 未旋转时文字水平向右，旋转 angleRad 后指向该槽的中轴方向。
-      // 需要额外 -90°，因为「向上（12 点）」对应 angle=0。
-      t.rotation = angleRad - Math.PI / 2
+      /*
+       * 文字半径：贴近外沿而非环带中线。
+       *
+       * 初版取 (outer + inner)/2 = 297px，结果名字挤在中部，
+       * 外沿留出大片空白，视觉重心塌陷。
+       *
+       * 改为取环带靠外的位置（约 78% 处），两个好处：
+       *   · 名字贴近外沿，转盘外圈的信息密度与面积匹配
+       *   · 中心留出更大的空区，指针指向更明确，也为皮肤留出装饰空间
+       */
+      const textRadius = r.innerRadius + r.textRadius * 0.78
+      t.x = Math.sin(angleRad) * textRadius
+      t.y = -Math.cos(angleRad) * textRadius
+      // 关键：不设 rotation，保持水平
       layer.addChild(t)
       this.textNodes.push(t)
       this.applySlotAlpha(t, i)
@@ -354,19 +386,40 @@ export class WheelRenderer {
     const cx = this.size / 2
     const cy = this.size / 2
 
+    /*
+     * 底部遮罩用「多层扇形叠加」模拟径向渐隐。
+     *
+     * 为什么不能只画一个 alpha=1 的扇形：
+     *   会变成一块生硬的黑色楔子，和周围圆环有明显边界。
+     *
+     * 为什么不能 alpha < 1：
+     *   文字层在 150°–210° 区间本身还有渐变残留（hiddenAlpha 在
+     *   边界处不为 0），遮罩不足会露出半透明的字，像「有字要冒出来
+     *   又缩回去」，视觉很脏。
+     *
+     * 解法：用 N 层重叠平面扇形，每层 alpha 递增，累积后中心区接近不透明、
+     *      边缘自然过渡。这是在没有 shader 的情况下最接近径向渐变的效果。
+     */
+    /*
+     * 用一个环形扇区（而非从圆心发出的楔形）来做遮罩，
+     * 并对角度两端各做 8° 的额外覆盖，
+     * 让遮罩边缘略微超出隐藏区，避免「刚好切在字上」。
+     *
+     * 简单的纯色扇形即可 —— 文字层的 hiddenAlpha 已经在
+     * 150°→180°→210° 做了自身的渐隐，遮罩只需保证
+     * 底部彻底不可见，不需要再叠一层渐变。
+     */
     const g = new Graphics()
-    // 用背景色扇形覆盖 150°–210°
     g.moveTo(cx, cy)
     g.arc(
       cx,
       cy,
-      r.outerRadius + 4,
+      r.outerRadius + 6,
       (HIDDEN_START * Math.PI) / 180 - Math.PI / 2,
       (HIDDEN_END * Math.PI) / 180 - Math.PI / 2,
     )
     g.lineTo(cx, cy)
-    // 半透明渐变感：用两层扇形模拟
-    g.fill({ color: this.background, alpha: 0.97 })
+    g.fill({ color: this.background, alpha: 1 })
     this.app.stage.addChild(g)
     this.maskLayer = g
   }

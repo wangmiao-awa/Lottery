@@ -7,6 +7,7 @@ import {
   SWAP_AT,
   angleDelta,
   computeGeometry,
+  computeGeometryWithNames,
   hiddenAlpha,
   isHidden,
   normalizeAngle,
@@ -130,25 +131,49 @@ test('pointerSlot：结果始终在 [0,slots)', () => {
   }
 })
 
-test('planRadius：字号随槽角变化，视窗环应达到 26px+', () => {
+test('planRadius：水平排版字号受弧长约束', () => {
   const size = 900
-  const big = planRadius(size, computeGeometry(60))
-  const small = planRadius(size, computeGeometry(22))
-  // 60 人是视窗环（22 槽），字号应与 22 槽一致
-  assert.ok(Math.abs(big.fontSize - small.fontSize) < 0.01, '同为 22 槽应同字号')
-  assert.ok(big.fontSize > 20, `视窗环字号 ${big.fontSize} 应大于 20`)
+  // 真实场景：22 槽（45–60 人），名字 3 字
+  const names = Array.from({ length: 22 }, () => '三字名')
+  const geo = computeGeometryWithNames(names)
+  assert.equal(geo.slots, 22)
+  assert.equal(geo.maxNameChars, 3)
+  const r = planRadius(size, geo)
+  // 槽角 16.364°、中径 297px → 弧长 84.8px，3 字时字号 ≈ 84.8×0.88/3 ≈ 24.9px
+  assert.ok(r.fontSize > 15 && r.fontSize < 30, `3 字字号 ${r.fontSize.toFixed(1)} 应在 15–30`)
 })
 
-test('planRadius：全环 60 槽字号明显更小（对比验证设计决策）', () => {
+test('planRadius：人数少时槽角大，字号自然更大', () => {
   const size = 900
-  // 手动构造 60 槽几何（违反 MAX_SLOTS，仅用于对比）
-  const wide = { total: 60, slots: 60, slotAngle: 6, visibleSlots: 60, windowed: false }
-  const cramped = planRadius(size, wide)
-  const windowed = planRadius(size, computeGeometry(60))
-  assert.ok(
-    cramped.fontSize < windowed.fontSize * 0.6,
-    `全环 ${cramped.fontSize.toFixed(1)}px 应远小于视窗环 ${windowed.fontSize.toFixed(1)}px`,
-  )
+  // 5 人 → 5 槽，槽角 72°，弧长很大
+  const few = Array.from({ length: 5 }, () => '三字名')
+  const rFew = planRadius(size, computeGeometryWithNames(few))
+  // 22 槽
+  const many = Array.from({ length: 22 }, () => '三字名')
+  const rMany = planRadius(size, computeGeometryWithNames(many))
+  assert.ok(rFew.fontSize > rMany.fontSize, `${rFew.fontSize.toFixed(1)} 应大于 ${rMany.fontSize.toFixed(1)}`)
+})
+
+test('planRadius：水平排版字数越多字号越小', () => {
+  const size = 900
+  let prev = Infinity
+  for (const n of [2, 3, 4, 5, 6]) {
+    const names = Array.from({ length: 22 }, () => '字'.repeat(n))
+    const r = planRadius(size, computeGeometryWithNames(names))
+    assert.ok(r.fontSize < prev, `${n} 字字号 ${r.fontSize.toFixed(1)} 应小于 ${n - 1} 字`)
+    prev = r.fontSize
+  }
+})
+
+test('planRadius：水平排版 vs 径向排版（径向字号更大但会倒置）', () => {
+  const size = 900
+  const names = Array.from({ length: 22 }, () => '五个字名字')
+  const geo = computeGeometryWithNames(names)
+  const h = planRadius(size, geo, true)
+  const v = planRadius(size, geo, false)
+  assert.ok(v.fontSize > h.fontSize, `径向 ${v.fontSize.toFixed(1)} 应大于水平 ${h.fontSize.toFixed(1)}`)
+  // 水平排版 5 字约 14.9px
+  assert.ok(h.fontSize > 12 && h.fontSize < 18, `5 字水平字号 ${h.fontSize.toFixed(1)} 应在 12–18`)
 })
 
 test('planRadius：外半径 > 内半径 > 0', () => {
