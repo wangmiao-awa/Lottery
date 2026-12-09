@@ -1,0 +1,14 @@
+{
+  "name": "lottery",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "抽奖软件 — 真随机、可验证、单次不重复",
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "scripts": {
+    "test": "node --test --experimental-strip-types \"tests/**/*.test.ts\"",
+    "verify": "node --experimental-strip-types scripts/verify-draw.ts"
+  }
+}

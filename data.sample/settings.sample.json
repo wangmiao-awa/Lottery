@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "mode": "single",
+  "promax": false,
+  "celebrate": true,
+  "skin": "default",
+  "soundPack": "default",
+  "volume": 0.8,
+  "updateSource": "official"
+}

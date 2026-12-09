@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "epoch": 0,
+  "people": [
+    {
+      "id": "p000",
+      "name": "示例人员一",
+      "weight": 1,
+      "enabled": true,
+      "drawnInEpoch": null,
+      "windowDrawn": false,
+      "totalDrawn": 0,
+      "lastDrawnAt": null
+    },
+    {
+      "id": "p001",
+      "name": "示例人员二",
+      "weight": 1,
+      "enabled": true,
+      "drawnInEpoch": null,
+      "windowDrawn": false,
+      "totalDrawn": 0,
+      "lastDrawnAt": null
+    },
+    {
+      "id": "p002",
+      "name": "示例人员三",
+      "weight": 1,
+      "enabled": true,
+      "drawnInEpoch": null,
+      "windowDrawn": false,
+      "totalDrawn": 0,
+      "lastDrawnAt": null
+    }
+  ]
+}
