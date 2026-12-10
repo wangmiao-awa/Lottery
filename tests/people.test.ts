@@ -66,7 +66,7 @@ test('buildRosterFromNames：id 顺序分配，状态归零', () => {
   assert.equal(people[2]!.id, 'p003')
   assert.equal(people[0]!.windowDrawn, false)
   assert.equal(people[0]!.drawnInEpoch, null)
-  assert.equal(people[0]!.weight, 1)
+  assert.equal(people[0]!.weight, 10)
   assert.equal(people[0]!.enabled, true)
 })
 

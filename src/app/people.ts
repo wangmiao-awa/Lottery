@@ -115,10 +115,13 @@ export function parseNamesRows(rows: unknown[][]): { names: string[]; errors: st
   return { names, errors }
 }
 
-/** 由纯名单数组构建完整 people（覆盖式：全部重置为未抽/权重 1/在场） */
-export function buildRosterFromNames(names: string[]): ManagedPerson[] {
+/**
+ * 由纯名单数组构建完整 people（覆盖式：全部重置为未抽/在场）。
+ * 默认权重 10（用户确认：导入后的默认权重设置为 10）。
+ */
+export function buildRosterFromNames(names: string[], defaultWeight = 10): ManagedPerson[] {
   const ids = assignIds(names.length)
-  return names.map((n, i) => makePerson(ids[i]!, n))
+  return names.map((n, i) => makePerson(ids[i]!, n, defaultWeight))
 }
 
 /**

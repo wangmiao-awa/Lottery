@@ -2361,10 +2361,10 @@ button:focus {
           <div class="hub-halo" aria-hidden="true"></div>
           <div class="hub" id="hub">
             <div class="hub-inner">
-              <div class="hub-kicker" id="hubKicker">STAR ORBIT <span class="dot"></span> READY</div>
+              <div class="hub-kicker" id="hubKicker" style="display:none">STAR ORBIT <span class="dot"></span> READY</div>
               <div class="hub-name is-symbol" id="hubName">抽</div>
               <div class="hub-number" id="hubNumber">48 位同学 · 全员等概率</div>
-              <div class="hub-caption" id="hubCaption">点亮星轨，看看今天是谁</div>
+              <div class="hub-caption" id="hubCaption" style="display:none">点亮星轨，看看今天是谁</div>
             </div>
           </div>
         </div>
@@ -2997,27 +2997,8 @@ button:focus {
         "fill-opacity": opacity
       }));
     }
-    for (i = 0; i < STUDENTS.length; i += 1) {
-      var d1 = pointOnCircle(i * SEGMENT, dividerStart);
-      var d2 = pointOnCircle(i * SEGMENT, dividerEnd);
-      svg.appendChild(svgNode("line", {
-        x1: d1.x.toFixed(2),
-        y1: d1.y.toFixed(2),
-        x2: d2.x.toFixed(2),
-        y2: d2.y.toFixed(2),
-        stroke: "#e8c47c",
-        "stroke-opacity": i % 6 === 0 ? "0.15" : "0.055",
-        "stroke-width": i % 6 === 0 ? "1.6" : "0.8"
-      }));
-      var dotAt = pointOnCircle(i * SEGMENT + SEGMENT / 2, 414);
-      svg.appendChild(svgNode("circle", {
-        cx: dotAt.x.toFixed(2),
-        cy: dotAt.y.toFixed(2),
-        r: i % 4 === 0 ? "2.3" : "1.3",
-        fill: "#e8c47c",
-        "fill-opacity": i % 4 === 0 ? "0.38" : "0.16"
-      }));
-    }
+    // ★ 分隔线与小圆点移除（用户：不需要转盘底下的渐变区分）
+    //   扇区底色（fill-opacity 0.018/0.032）保留：极淡的交替纹理，不构成区分感
     addCircle(497, { fill: "none", stroke: "#eac77f", "stroke-opacity": "0.22", "stroke-width": "1.6" });
     addCircle(486, { fill: "none", stroke: "#eac77f", "stroke-opacity": "0.09", "stroke-width": "1" });
     addCircle(420, { fill: "none", stroke: "#eac77f", "stroke-opacity": "0.07", "stroke-width": "1", "stroke-dasharray": "2 7" });
@@ -3118,6 +3099,11 @@ button:focus {
 
   /* ---------- audio ---------- */
   var audioCtx = null;
+  /** 静音状态统一出口（控制台 muteCheck + soundOn 双重判定） */
+  function mutedNow() {
+    var mc = byId("muteCheck");
+    return !state.soundOn || (mc ? mc.checked : false);
+  }
   /*
    * ★ M3 TickEngine（前瞻调度）。
    * AudioContext 的浏览器自动播放策略要求在用户手势内解锁，
@@ -3160,7 +3146,7 @@ button:focus {
     }
   }
   function playTone(freq, duration, type, volume, delay) {
-    if (!state.soundOn) { return; }
+    if (mutedNow()) { return; }
     var ctx = ensureAudio();
     if (!ctx) { return; }
     try {
@@ -3184,7 +3170,7 @@ button:focus {
     playTone(587.33, 0.22, "sine", 0.02, 0.06);
   }
   function playTick() {
-    if (!state.tickSoundOn) { return; }
+    if (!state.tickSoundOn || mutedNow()) { return; }
     /*
      * ★ M3 音频引擎接管 tick：
      * 原方案 playTone(1260) 在 rAF 里直接发声，主线程抖动 ±15ms
@@ -3298,11 +3284,11 @@ button:focus {
       labelText = "停止抽取";
       startBtn.disabled = false;
       startBtn.removeAttribute("aria-busy");
-      startBtn.title = "点击停止，开始 3 秒减速";
+      startBtn.title = "点击停止，开始减速";
       addClass(startBtn, "is-stop");
       setText(startStar, "■");
     } else if (state.spinning) {
-      labelText = "减速中 · 3 秒";
+      labelText = "减速中";
       startBtn.disabled = true;
       startBtn.setAttribute("aria-busy", "true");
       startBtn.title = "正在减速，答案即将揭晓";
@@ -3338,14 +3324,14 @@ button:focus {
     hubKicker.innerHTML = 'SEEKING <span class="dot"></span> 星轨正在选择';
     hubName.className = "hub-name is-live";
     setText(hubName, "…");
-    setText(hubNumber, "点击停止 · 减速 3 秒");
+    setText(hubNumber, "点击停止开始减速");
     setText(hubCaption, "让名字飞一会儿");
     removeClass(hub, "is-winner");
     addClass(hub, "is-spinning");
     fitHubType();
   }
   function setHubSlowing() {
-    hubKicker.innerHTML = 'SLOWING <span class="dot"></span> 减速 3 秒';
+    hubKicker.innerHTML = 'SLOWING <span class="dot"></span> 减速中';
     setText(hubNumber, "答案即将揭晓");
     setText(hubCaption, "速度慢下来，答案就要出现了");
   }
@@ -3858,7 +3844,13 @@ button:focus {
 
     setBusyUI(true);
     // ★ 音频：在用户手势内解锁 TickEngine（浏览器自动播放策略）
-    ensureTickEngine();
+    var engine = ensureTickEngine();
+    // ★ 转动音效：巡航段启动 AM 嗡鸣（实测踩过：只有减速滴答、
+    //   开始时无声——AM 层从未被启动）。频率随当前槽角速度。
+    if (engine && state.tickSoundOn && !mutedNow()) {
+      var amHz = Math.max(8, Math.min(200, (state.cruiseSpeed || 900) / 360 * Math.min(STUDENTS.length, MAX_SLOTS)));
+      engine.startAm(amHz);
+    }
     // §k：旋转期间盘面名字乱码化，中心枢纽保持真实名
     startScramble();
     setText(sideStatus, "星轨转动中 · 点击“停止抽取”开始减速");
@@ -4001,8 +3993,12 @@ button:focus {
     setHubSlowing();
     updateStartButton();
     // ★ M3 张力音：随减速进度上升（110→220Hz），停下瞬间硬切
-    if (tickEngine) { tickEngine.startTension(); }
-    setText(sideStatus, "减速中 · 3 秒后揭晓答案");
+    // ★ 巡航 AM 嗡鸣停掉（减速段改离散 tick），否则两层叠响
+    if (tickEngine) {
+      tickEngine.stopAm();
+      tickEngine.startTension();
+    }
+    setText(sideStatus, "减速中 · 答案即将揭晓");
     setText(liveRegion, "已停止转动，正在减速三秒");
   }
 
@@ -4151,7 +4147,7 @@ button:focus {
   }
 
   function playWinSound() {
-    if (!state.soundOn || !state.revealSoundOn) { return; }
+    if (!state.soundOn || !state.revealSoundOn || mutedNow()) { return; }
     /*
      * ★ 揭晓音效（用户确认最终版）：
      *   内置 = TickEngine.playEnd 低频冲击（停转落定）+ C 大调琶音（胜利）
@@ -4171,7 +4167,7 @@ button:focus {
     try {
       if (customAudioEl) { customAudioEl.pause(); customAudioEl = null; }
       customAudioEl = new Audio(url);
-      customAudioEl.volume = state.soundOn ? 0.9 : 0;
+      customAudioEl.volume = (state.soundOn && !mutedNow()) ? 0.9 : 0;
       var p = customAudioEl.play();
       if (p && p.catch) { p.catch(function () {}); }
     } catch (err) { console.warn("[audio] 自定义音频播放失败", err); }
