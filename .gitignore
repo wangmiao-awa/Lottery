@@ -69,3 +69,6 @@ desktop.ini
 *.tmp
 *.bak
 .tmp/
+
+# 沙箱 ACL 恢复工具产物（非项目文件）
+.acl-recovery/

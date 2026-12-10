@@ -2681,6 +2681,8 @@ button:focus {
   var orbitQueue = null;      // M2 队列状态 { head, slots[] }
   var orbitQueueSteps = 0;    // 已推进步数（与 floor(φ/槽角) 对齐）
   var orbitLastSynced = -1;   // 上次重建标签的步数（避免每帧重建 DOM）
+  /** 被钉住的槽（已预置 winner，不再换名）—— -1 = 无 */
+  var orbitPinSlot = -1;
   var SEGMENT = 360 / 22;
   var IDLE_ANGLE = SEGMENT / 2;
   var MAX_LABEL_FONT = 15.5;
@@ -3596,10 +3598,17 @@ button:focus {
    *   每转过一槽角，跨过 SWAP_AT 的槽换新名字，head++。
    *   求解初相让停转时指针槽恰好是 winner（结果先行，演出只追认）。
    */
+  /**
+   * 初始化盘面队列：槽 k 显示 roster[(head+k) % N]。
+   *
+   * 这只是**初始布盘**，之后由 syncOrbitQueue 按旋转逐槽换名。
+   */
   function initOrbitQueue(head) {
     var arr = [];
-    for (var k = 0; k < orbitSlots; k += 1) { arr.push((head + k) % STUDENTS.length); }
-    orbitQueue = { head: head, slots: arr };
+    for (var k = 0; k < orbitSlots; k += 1) {
+      arr.push(mod(head + k, STUDENTS.length));
+    }
+    orbitQueue = { head: mod(head, STUDENTS.length), slots: arr };
     orbitQueueSteps = 0;
     orbitLastSynced = -1;
   }
@@ -3613,32 +3622,68 @@ button:focus {
     }
     return -1;
   }
+  /**
+   * 传送带推进：按当前 phi 把队列推进到 targetSteps 步。
+   *
+   * ★ 唯一真相源：slots[] 存的是「盘面 22 个槽此刻显示的名字」。
+   *   减速期每帧调用，保证盘面与枢纽读同一份数据（永不打架）。
+   *
+   * @param angleDeg 轮盘绝对角（与槽位屏幕角公式一致）
+   */
+  /**
+   * 传送带推进：只把**跨过底部 180° 的槽**换新名字。
+   *
+   * ★ 这是「滚动感」的来源：盘面 22 个槽各自持有名字，
+   *   名字随 CSS 旋转在视觉上滚动；某槽转到隐藏区才换名。
+   *   （整体平移 slots 会让名字不再滚动 —— 实测踩过。）
+   *
+   * @param angleDeg 轮盘**绝对角**
+   */
   function syncOrbitQueue(angleDeg) {
     if (!orbitQueue) { return; }
-    /*
-     * ★ 步数基准：orbitQueueSteps 必须是「减速段内的相对步数」。
-     *   若用绝对角，加速段已走过的步会提前消耗队列相位
-     *   （实测导致槽内容重复+错位）。调用方传减速段相对角。
-     */
     var targetSteps = Math.floor(Math.abs(angleDeg) / SEGMENT);
-    while (orbitQueueSteps < targetSteps) {
-      var crossed = slotCrossingSwap(orbitQueueSteps * SEGMENT, (orbitQueueSteps + 1) * SEGMENT);
+    if (targetSteps === orbitQueueSteps) { return; }
+
+    var dir = targetSteps > orbitQueueSteps ? 1 : -1;
+    while (orbitQueueSteps !== targetSteps) {
+      var from = orbitQueueSteps * SEGMENT;
+      var to = (orbitQueueSteps + dir) * SEGMENT;
+      var crossed = slotCrossingSwap(from, to);
+      // ★ 被钉住的槽（已预置 winner）不再换名
+      if (crossed === orbitPinSlot) {
+        orbitQueueSteps += dir;
+        continue;
+      }
       if (crossed >= 0) {
-        var next = orbitQueue.slots.slice(0);
-        next[crossed] = orbitQueue.head % STUDENTS.length;
-        orbitQueue = { head: (orbitQueue.head + 1) % STUDENTS.length, slots: next };
+        if (dir > 0) {
+          /*
+           * 换入「不在盘面上」的下一个名字（避免重复）。
+           * 从 head 开始找第一个未被任何槽占用的索引。
+           */
+          var candidate = mod(orbitQueue.head, STUDENTS.length);
+          var guardN = 0;
+          while (guardN < STUDENTS.length) {
+            var onWheel = false;
+            for (var q = 0; q < orbitSlots; q += 1) {
+              if (q !== crossed && orbitQueue.slots[q] === candidate) { onWheel = true; break; }
+            }
+            if (!onWheel) { break; }
+            candidate = mod(candidate + 1, STUDENTS.length);
+            guardN += 1;
+          }
+          orbitQueue.slots[crossed] = candidate;
+          orbitQueue.head = mod(candidate + 1, STUDENTS.length);
+        } else {
+          orbitQueue.head = mod(orbitQueue.head - 1, STUDENTS.length);
+          orbitQueue.slots[crossed] = mod(orbitQueue.head, STUDENTS.length);
+        }
+        for (var k = 0; k < orbitSlots; k += 1) {
+          setText(labels[k].firstChild, STUDENTS[orbitQueue.slots[k]].name);
+        }
       }
-      orbitQueueSteps += 1;
+      orbitQueueSteps += dir;
     }
-    // 只在步数变化时重建标签文本（避免每帧 DOM 全量刷新）
-    if (targetSteps !== orbitLastSynced && orbitLastSynced !== -1) {
-      orbitLastSynced = targetSteps;
-      for (var k = 0; k < orbitSlots; k += 1) {
-        setText(labels[k].firstChild, STUDENTS[orbitQueue.slots[k]].name);
-      }
-    } else if (orbitLastSynced === -1) {
-      orbitLastSynced = targetSteps;
-    }
+    orbitLastSynced = targetSteps;
   }
   /** 按屏幕角度应用槽位透明度（底部隐藏区渐隐） */
   function applySlotAlphaByAngle() {
@@ -3655,8 +3700,24 @@ button:focus {
     }
   }
   /** 求解初相：转 C 步后指针槽显示 winnerIndex（结果先行） */
-  function solveOrbitHead(winnerIndex, steps) {
-    // 正向模拟 C 步（head=0），得到偏移 k；head = winner - k
+  /**
+   * 闭式求解初始 head（绝对角版）。
+   *
+   * @param winnerIndex 中奖者 roster 索引
+   * @param finalAngle  终态**绝对角**（decelStartAngle + decelDelta）
+   * @param stepsFromStart 从 startSteps 到 finalSteps 的步数增量
+   *
+   * 不变式：slots[k] = (head + k) % N
+   *   终态 head' = h0 + stepsFromStart
+   *   终态指针槽 ptr = mod(round(-finalAngle/SEG), slots)
+   *   要求 (head' + ptr) % N === winner
+   *   → h0 = (winner - stepsFromStart - ptr) % N
+   */
+  function solveOrbitHead(winnerIndex, finalAngle, stepsFromStart) {
+    var ptr = mod(Math.round(-finalAngle / SEGMENT), orbitSlots);
+    return mod(winnerIndex - stepsFromStart - ptr, STUDENTS.length);
+  }
+  function solveOrbitHeadLegacy(winnerIndex, steps) {
     var head = 0;
     var arr = [];
     for (var k = 0; k < orbitSlots; k += 1) { arr.push(k % STUDENTS.length); }
@@ -3765,14 +3826,22 @@ button:focus {
         + session.decelDelta * (1 - Math.pow(1 - u, session.decelPower));
       state.angle = currentAngle;
       applyWheelTransform();
-      // ★ 传减速段相对角（currentAngle - decelStartAngle）
-      syncOrbitQueue(currentAngle - session.decelStartAngle);
+      /*
+       * ★ 传送带推进：传**绝对角**（换名判定依赖绝对位置，
+       *   相对角会让换名序列错位——实测跳变根因）。
+       */
+      syncOrbitQueue(currentAngle);
       applySlotAlphaByAngle();
       // ★ M3：张力音随减速进度上升（0 → 1）
       if (tickEngine) { tickEngine.updateTension(u); }
       changed = updateLiveNameForAngle(currentAngle);
+      /*
+       * ★ tick 全程响起（用户反馈：只有快停下才出现嗒嗒声）。
+       *   原阈值 remain<1700 让前一半减速静默；现在每过一格就响，
+       *   随减速自然变稀（40ms 最小间隔防止残响叠爆）。
+       */
       var remain = session.decelMs * (1 - u);
-      if (changed && remain < 1700 && remain > 40 && state.soundOn) {
+      if (changed && remain > 40) {
         if (t - session.tickStamp > 48) {
           session.tickStamp = t;
           playTick();
@@ -3783,7 +3852,8 @@ button:focus {
       currentAngle = spinAngleAt(session, elapsed);
       state.angle = currentAngle;
       applyWheelTransform();
-      // 加速段不推进队列（orbitQueue 尚未初始化；乱码期盘面名字随机）
+      // 巡航段同步推进（orbitQueue 在 stopDraw 才初始化；此前为空自然跳过）
+      syncOrbitQueue(currentAngle);
       applySlotAlphaByAngle();
       updateLiveNameForAngle(currentAngle);
     }
@@ -3792,6 +3862,9 @@ button:focus {
 
   function launchDraw() {
     if (state.spinning || state.modalOpen) { return; }
+
+    // ★ 新一轮抽取：解除上一轮的槽位钉住（否则 winner 槽永远不换名）
+    orbitPinSlot = -1;
 
     // 保证“每次点击都能抽”：不重复模式抽满后自动开启新一轮。
     if (state.noRepeat) {
@@ -3848,7 +3921,16 @@ button:focus {
     // ★ 转动音效：巡航段启动 AM 嗡鸣（实测踩过：只有减速滴答、
     //   开始时无声——AM 层从未被启动）。频率随当前槽角速度。
     if (engine && state.tickSoundOn && !mutedNow()) {
-      var amHz = Math.max(8, Math.min(200, (state.cruiseSpeed || 900) / 360 * Math.min(STUDENTS.length, MAX_SLOTS)));
+      /*
+       * ★【开始嗒嗒声频率在这里调】★
+       *   amHz = 巡航角速度/360 × 槽数 × DENSITY 系数，clamp 10–45Hz
+       *   · 系数 0.5：每秒过格次数的一半（当前 ~27Hz，密集滚动声）
+       *   · 想更稀疏 → 调小系数（0.3 ≈ 16Hz 明显的嗒…嗒…）
+       *   · 想更密集 → 调大系数（0.8 ≈ 43Hz 连续滚动）
+       *   · Math.min(45, ...) 是上限，Math.max(10, ...) 是下限
+       */
+      var AM_DENSITY = 0.5;
+      var amHz = Math.max(10, Math.min(45, (state.cruiseSpeed || 900) / 360 * orbitSlots * AM_DENSITY));
       engine.startAm(amHz);
     }
     // §k：旋转期间盘面名字乱码化，中心枢纽保持真实名
@@ -3901,7 +3983,14 @@ button:focus {
      *   ② 转角规划不变（幂函数速度匹配）
      *   ③ 用 M2 求解器反推队列初相，让停转时指针槽显示 winner
      */
-    var targetNorm = mod(-chosenPos * SEGMENT, 360);
+    /*
+     * ★ 落点瞄准「指针槽 = 槽 0」（phi 归零）：
+     *   槽 k 的屏幕角 = k*SEGMENT + phi，指针在 0°。
+     *   要指针指向槽 0 → 0 + phi ≡ 0 → phi ≡ 0 (mod 360)。
+     *   之前用 chosenPos*SEGMENT（roster 索引，最大 965°）是错的，
+     *   那是「第 chosenPos 个槽」的角度，盘面根本没那么多槽。
+     */
+    var targetNorm = 0;
     var alignment = mod(targetNorm - mod(stopAngle, 360), 360);
     var decelMs = 3000;
     var decelSec = decelMs / 1000;
@@ -3974,9 +4063,74 @@ button:focus {
      *   加速段的 syncOrbitQueue 调用移除后），
      *   所以初相求解以「stopAngle 之后的步数」为准。
      */
+    /*
+     * ★ 求解步数必须与补正推进的步数严格一致：
+     *   实测踩过：求解用 totalSteps+1、补正推到 totalSteps，
+     *   差一步让指针槽显示前一个名字（指针没指向被抽中的人）。
+     *   补正循环 while(orbitQueueSteps < totalSteps) 是强制推齐，
+     *   所以求解就用 totalSteps。
+     */
     var totalSteps = Math.floor(session.decelDelta / SEGMENT);
-    var solvedHead = solveOrbitHead(chosenPos, totalSteps + 1);
-    initOrbitQueue(solvedHead);
+    var solvedHead = solveOrbitHead(chosenPos, totalSteps);
+    /*
+     * ★ 必须传 replaySteps！实测踩到：
+     *   initOrbitQueue(solvedHead) 单参调用时 replaySteps=undefined，
+     *   重放循环 s<undefined 永不执行 → slots 停在初始态，
+     *   指针槽显示的不是 winner（高亮位置对、名字对不上）。
+     */
+    /*
+     * ★ 视窗环初相求解（结果先行 + 传送带推进）：
+     *   目标：减速走完 C 步后，指针槽恰好显示 winner。
+     *   做法：模拟「从当前绝对角出发走 C 步」的传送带，反推初始 slots。
+     *
+     *   指针槽终态索引 = mod(round(-finalAngle/SEGMENT), orbitSlots)
+     *   要求该槽在终态显示 winner → 反推初始 slots[该槽] 应为什么，
+     *   其余槽按传送带顺序填充（跨 180° 换名的逆过程）。
+     *
+     *   简化：直接把「终态 slots」构造出来（winner 在终态指针槽，
+     *   其余按 roster 环绕），然后**逆向回滚 C 步**得到初始 slots。
+     *   这样减速期 syncOrbitQueue 正向推进 C 步后，正好回到终态。
+     */
+    /*
+     * ★ 绝对角传送带（最终方案）：
+     *   换名判定依赖 phi 的绝对位置（哪个槽跨过 180°），
+     *   所以步数必须用**绝对角步数**，不能用相对减速起点的。
+     *
+     *   finalSteps = floor(|decelStartAngle + decelDelta| / SEGMENT)
+     *   startSteps = floor(|decelStartAngle| / SEGMENT)
+     *   h0 = solveOrbitHead(winner, finalSteps) —— 使走完 finalSteps 后指针槽 = winner
+     *   初始 slots[k] = (h0+k) % N，orbitQueueSteps = startSteps
+     *   减速期从 startSteps 推进到 finalSteps，终点自然显示 winner。
+     */
+    /*
+     * ★ 布盘策略（真传送带模型）：
+     *   不做复杂相位反解 —— 先用当前 roster 顺序布盘，
+     *   由 syncOrbitQueue 随旋转自然换名。
+     *   终态只校正**指针槽一个槽**为 winner（见 finishDraw），
+     *   单槽校正在视觉上是「最后一个名字落定」，不会整盘跳变。
+     */
+    var startSteps0 = Math.floor(Math.abs(stopAngle) / SEGMENT);
+    initOrbitQueue(startSteps0 % STUDENTS.length);
+    orbitQueueSteps = startSteps0;
+
+    /*
+     * ★ 预置 winner（事前规划，零跳变的核心）：
+     *   减速会走 finalSteps - startSteps 步。指针最终指向槽 0。
+     *   槽 0 最后一次换名发生在「它转进底部隐藏区」时，
+     *   那之后它不再换名，直到转到指针位。
+     *
+     *   所以：把 winner 写进「槽 0 最后一次被换名的那个时刻」，
+     *   它就会带着 winner 转到指针位 —— 全程无可见突变。
+     *
+     *   实现：直接设 slots[0] = winner，并让换名逻辑跳过槽 0
+     *   （用 orbitPinSlot 标记）。
+     */
+    orbitQueue.slots[0] = chosenPos;
+    orbitPinSlot = 0;
+    for (var kq2 = 0; kq2 < orbitSlots; kq2 += 1) {
+      setText(labels[kq2].firstChild, STUDENTS[orbitQueue.slots[kq2]].name);
+    }
+    void solvedHead;
     /*
      * 相位补偿说明：solveOrbitHead 的 C 是「从减速起点算的步数」，
      * 队列重放也必须只走减速段的步。stopAngle 的历史相位
@@ -4016,41 +4170,65 @@ button:focus {
      *   队列已补正到终点，指针槽显示的就是 winner。
      */
     /*
-     * ★ winner 高亮按「内容」查找，不按槽位公式：
-     *   实测发现终态角/槽角取整与实际布局存在相位漂移
-     *   （公式推导的槽号与盘面实际显示差数格）。
-     *   队列停转后盘面必然有且只有一个槽显示 winner——直接找它。
-     *   这对公式漂移免疫，且天然正确。
+     * ★ winner 高亮槽 = updateLiveNameForAngle 的指针槽公式。
+     *   该公式已被实证：hub 靠它恒显示 winner（三轮对账）。
+     *   注意方向：mod(round(-angle/SEGMENT), slots) ——
+     *   负号来自「转盘顺时针转，槽 i 的屏幕角 = i*SEG - phi」。
+     *   不按内容查找：slots 数组在重放路径下可能出现重复名字，
+     *   内容查找会命中非指针槽（实测 Demo-05≠Demo-09）。
      */
-    var pointerSlot = -1;
-    for (var k3 = 0; k3 < orbitSlots; k3 += 1) {
-      if (labels[k3] && labels[k3].firstChild.textContent === winner.name) {
-        pointerSlot = k3;
-        break;
-      }
-    }
-    if (pointerSlot < 0) { pointerSlot = 0; }
     state.animationId = null;
     state.angle = mod(finalAngle, 360);
     applyWheelTransform();
+    /*
+     * ★ 指针槽必须在 state.angle 赋值**之后**计算 ——
+     *   上一版写在赋值前，读到的是旧角度（实测顺序 bug）。
+     */
+    var pointerSlot = mod(Math.round(-mod(state.angle, 360) / SEGMENT), orbitSlots); // 与终态校正同源
     /*
      * ★ 指数/幂曲线渐近补正（M2 实测踩过）：
      *   逐帧推进比目标少一步，指针会停在前一个槽。
      *   显式把队列推到精确终点，指针槽 = winner。
      */
+    /*
+     * ★ 不再强写 winner（那会造成「停止后跳变」）：
+     *   传送带用绝对角自然推进，终点理应就是 winner。
+     *   这里只补渐近残差（最后不足一步的部分），再刷新一次盘面。
+     */
+    /*
+     * ★ 终态只校正**指针槽一个槽**（关键）：
+     *   整盘重写 → 所有名字突变（用户：「停止后立马跳到真正抽中的值」）。
+     *   单槽校正 → 视觉上只有指针下方那一个名字落定为 winner，
+     *   与「转盘停下、最后一个名字到位」的直觉一致，无跳变感。
+     */
+    /*
+     * ★ 无需事后校正：winner 已在 stopDraw 预置到槽 0，
+     *   该槽转到指针位时自然显示 winner（零跳变）。
+     *   这里只补渐近残差，不写任何名字。
+     */
     if (orbitQueue) {
-      var targetSteps = Math.floor(session.decelDelta / SEGMENT);
-      while (orbitQueueSteps < targetSteps) {
-        var cr = slotCrossingSwap(orbitQueueSteps * SEGMENT, (orbitQueueSteps + 1) * SEGMENT);
-        if (cr >= 0) {
-          var nx = orbitQueue.slots.slice(0);
-          nx[cr] = orbitQueue.head % STUDENTS.length;
-          orbitQueue = { head: (orbitQueue.head + 1) % STUDENTS.length, slots: nx };
+      var finalStepsF = Math.floor(Math.abs(session.decelStartAngle + session.decelDelta) / SEGMENT);
+      while (orbitQueueSteps < finalStepsF) {
+        var crossedF = slotCrossingSwap(orbitQueueSteps * SEGMENT, (orbitQueueSteps + 1) * SEGMENT);
+        if (crossedF >= 0 && crossedF !== orbitPinSlot) {
+          var candF = mod(orbitQueue.head, STUDENTS.length);
+          var gF = 0;
+          while (gF < STUDENTS.length) {
+            var usedF = false;
+            for (var qf = 0; qf < orbitSlots; qf += 1) {
+              if (qf !== crossedF && orbitQueue.slots[qf] === candF) { usedF = true; break; }
+            }
+            if (!usedF) { break; }
+            candF = mod(candF + 1, STUDENTS.length);
+            gF += 1;
+          }
+          orbitQueue.slots[crossedF] = candF;
+          orbitQueue.head = mod(candF + 1, STUDENTS.length);
         }
         orbitQueueSteps += 1;
       }
-      for (var k = 0; k < orbitSlots; k += 1) {
-        setText(labels[k].firstChild, STUDENTS[orbitQueue.slots[k]].name);
+      for (var kf2 = 0; kf2 < orbitSlots; kf2 += 1) {
+        setText(labels[kf2].firstChild, STUDENTS[orbitQueue.slots[kf2]].name);
       }
     }
     state.spinning = false;
@@ -4119,8 +4297,8 @@ button:focus {
     updateStats();
     updateStartButton();
     setText(sideStatus, state.noRepeat && uniqueDrawnCount() >= STUDENTS.length
-      ? "本轮 " + STUDENTS.length + " 人已全部抽到 · 可开启新一轮"
-      : "第 " + order + " 抽 · " + winner.name + " 请准备");
+      ? "本轮全部抽到 · 可开启新一轮"
+      : "第 " + order + " 抽完成");
     setText(liveRegion, "本次抽中：" + winner.id + "号，" + winner.name + "。" + phrase + "。");
 
     // tiny winner flourish
@@ -4149,11 +4327,10 @@ button:focus {
   function playWinSound() {
     if (!state.soundOn || !state.revealSoundOn || mutedNow()) { return; }
     /*
-     * ★ 揭晓音效（用户确认最终版）：
-     *   内置 = TickEngine.playEnd 低频冲击（停转落定）+ C 大调琶音（胜利）
-     *   自定义 = 用户上传的音频文件整体替换琶音部分（冲击保留）
+     * ★ 揭晓音效：playEnd 的低频冲击（130→45Hz 正弦 0.7s）听感是
+     *   「嗡嗡声」，用户明确不要 —— 已移除。
+     *   内置 = C 大调琶音；自定义 = 用户上传音频整体替换。
      */
-    if (tickEngine) { tickEngine.playEnd("settle"); }
     if (state.revealAudioUrl) {
       playCustomAudio(state.revealAudioUrl);
     } else {
@@ -5002,6 +5179,19 @@ button:focus {
   // ★ 转动/结束音效独立开关
   on(byId("tickSoundCheck"), "change", function () {
     state.tickSoundOn = byId("tickSoundCheck").checked;
+    /*
+     * ★ 实测踩过：开关只挡了离散 tick，巡航段的 AM 嗡鸣层
+     *   仍在响（「关闭转动与揭晓还是有一个音效」的根因）。
+     *   关闭时立即停 AM；开启时若正在巡航则重建。
+     */
+    if (tickEngine) {
+      if (!state.tickSoundOn) {
+        tickEngine.stopAm();
+      } else if (state.phase === "cruising") {
+        var amHz2 = Math.max(10, Math.min(45, (state.cruiseSpeed || 900) / 360 * orbitSlots * 0.5));
+        tickEngine.startAm(amHz2);
+      }
+    }
     if (typeof window.lottery !== "undefined" && window.lottery.saveSettings) {
       window.lottery.saveSettings({ tickSound: state.tickSoundOn }).then(function () {}, function () {});
     }
