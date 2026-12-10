@@ -397,6 +397,26 @@ export class TickEngine {
     env.connect(master)
   }
 
+  /**
+   * 即时单发 tick（前瞻 15ms）。
+   *
+   * 给「转盘过格时」的离散触发用（如 orbit 方案减速期每次名字变化）。
+   * 与 rAF 直接发声的区别：仍走 Web Audio 的 start(when) 精确时刻，
+   * 主线程抖动被 15ms 前瞻吸收，不会听到节拍忽快忽慢。
+   *
+   * 与 startTicks 的区别：无需预先算 tickTimes，
+   * 调用方自己掌握节奏（减速曲线由对方驱动）。
+   */
+  playTickNow(): void {
+    const ctx = this.ctx
+    const master = this.master
+    const noise = this.noise
+    if (!ctx || !master || !noise) return
+
+    const at = ctx.currentTime + 0.015
+    this.scheduleTick(Math.floor(Math.random() * 0xffff), at)
+  }
+
   /** 高速段：连续嗡鸣（带通噪声 + AM） */
   startAm(hz: number): void {
     const ctx = this.ctx

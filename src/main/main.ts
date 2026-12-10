@@ -18,6 +18,15 @@ import { buildPaths, resolveRoot, type Paths } from '../app/paths.ts'
 import {
   cleanupTempFiles,
   readLauncherState,
+  atomicWriteFile,
+  atomicWriteJson,
+  readJsonSafe,
+  snapshotBeforeWrite,
+  writePending,
+  finalizeDraw,
+  findPendingDraws,
+  readHistory,
+  drawRecordPath,
 } from '../app/persistence.ts'
 
 /**
@@ -252,5 +261,149 @@ function registerIpc(): void {
       consoleWindow = null
     })
     return true
+  })
+
+  // ───────────────────────────────────────────────────────
+  // M4：数据持久化通道（白名单 + 输入校验）
+  // ───────────────────────────────────────────────────────
+
+  /** 人员名单的形状校验（宽度有限，拒绝可疑结构即可） */
+  function validatePeople(people: unknown): boolean {
+    if (!Array.isArray(people) || people.length === 0 || people.length > 2000) return false
+    return people.every((p) => {
+      if (typeof p !== 'object' || p === null) return false
+      const o = p as Record<string, unknown>
+      return typeof o.id === 'string' && typeof o.name === 'string' &&
+        Number.isInteger(o.weight) && typeof o.enabled === 'boolean'
+    })
+  }
+
+  /** 读运行时状态：名单 + 设置 + 本轮标记（启动时渲染层调用一次） */
+  ipcMain.handle('state:load', () => {
+    const roster = readJsonSafe<{ schema: number; epoch: number; people: unknown[] }>(p.rosterFile)
+    const settings = readJsonSafe<Record<string, unknown>>(p.settingsFile)
+    const pending = findPendingDraws(p.historyDir)
+    return {
+      roster: roster.value ?? { schema: 1, epoch: 0, people: [] },
+      settings: settings.value ?? null,
+      pendingCount: pending.length,
+      pending: pending.map((e) => ({ id: e.draw.id, chosenId: e.draw.chosenId, at: e.draw.at })),
+      paths: { dataDir: p.dataDir, historyDir: p.historyDir },
+    }
+  })
+
+  /** 保存名单（写前快照 + 原子写） */
+  ipcMain.handle('roster:save', (_e, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) throw new Error('载荷必须是对象')
+    const o = payload as { epoch?: unknown; people?: unknown }
+    if (!Number.isInteger(o.epoch) || (o.epoch as number) < 0) throw new Error('epoch 必须是非负整数')
+    if (!validatePeople(o.people)) throw new Error('人员数据形状非法')
+    snapshotBeforeWrite(p.backupDir, p.rosterFile)
+    atomicWriteJson(p.rosterFile, { schema: 1, epoch: o.epoch, people: o.people })
+    return { ok: true, count: (o.people as unknown[]).length }
+  })
+
+  /** 保存设置 */
+  ipcMain.handle('settings:save', (_e, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) throw new Error('载荷必须是对象')
+    const o = payload as Record<string, unknown>
+    const allowed = ['mode', 'promax', 'celebrate', 'skin', 'soundPack', 'volume', 'muted', 'tickSound', 'endSound']
+    const out: Record<string, unknown> = {}
+    for (const k of allowed) if (k in o) out[k] = o[k]
+    if (typeof out.volume !== 'undefined' && (typeof out.volume !== 'number' || out.volume < 0 || out.volume > 1)) {
+      throw new Error('volume 必须在 0–1')
+    }
+    snapshotBeforeWrite(p.backupDir, p.settingsFile)
+    atomicWriteJson(p.settingsFile, { schema: 1, ...out })
+    return { ok: true }
+  })
+
+  /**
+   * 两阶段提交：抽中先写 pending（动画开始前调），
+   * 揭晓后 confirm（改 confirmed 并应用标记落盘）。
+   */
+  ipcMain.handle('record:save', (_e, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) throw new Error('载荷必须是对象')
+    const o = payload as {
+      phase?: unknown; id?: unknown; at?: unknown; mode?: unknown
+      epoch?: unknown; chosenId?: unknown; record?: unknown
+      people?: unknown
+    }
+    if (typeof o.id !== 'string' || typeof o.chosenId !== 'string') throw new Error('缺少记录 id/chosenId')
+    if (o.phase === 'pending') {
+      writePending(p.historyDir, o.id, {
+        id: o.id as string,
+        at: typeof o.at === 'number' ? o.at : Date.now(),
+        mode: typeof o.mode === 'string' ? o.mode : 'single',
+        epoch: Number.isInteger(o.epoch) ? (o.epoch as number) : 0,
+        chosenId: o.chosenId as string,
+        record: o.record ?? {},
+      })
+      return { ok: true, phase: 'pending' }
+    }
+    if (o.phase === 'confirm') {
+      finalizeDraw(p.historyDir, o.id as string, 'confirmed')
+      // 标记后的名单一并落盘（崩溃后 roster 与 history 一致）
+      if (validatePeople(o.people)) {
+        snapshotBeforeWrite(p.backupDir, p.rosterFile)
+        const prev = readJsonSafe<{ schema: number; epoch: number }>(p.rosterFile)
+        atomicWriteJson(p.rosterFile, {
+          schema: 1,
+          epoch: Number.isInteger(o.epoch) ? (o.epoch as number) : (prev.value?.epoch ?? 0),
+          people: o.people,
+        })
+      }
+      return { ok: true, phase: 'confirmed' }
+    }
+    throw new Error('phase 必须是 pending 或 confirm')
+  })
+
+  /** 历史记录读取（控制台记录面板） */
+  ipcMain.handle('records:list', () => {
+    return readHistory(p.historyDir).map((e) => e.draw)
+  })
+
+  /** 单条记录导出（验证器输入） */
+  ipcMain.handle('records:export', (_e, id: unknown) => {
+    if (typeof id !== 'string') throw new Error('id 必须是字符串')
+    const path = drawRecordPath(p.historyDir, id)
+    const { value } = readJsonSafe(path)
+    if (!value) throw new Error(`记录不存在: ${id}`)
+    return value
+  })
+
+  /** pending 处置：主持人确认「上次未确认的抽取是否计入」 */
+  ipcMain.handle('pending:resolve', (_e, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) throw new Error('载荷必须是对象')
+    const o = payload as { id?: unknown; accept?: unknown; people?: unknown; epoch?: unknown }
+    if (typeof o.id !== 'string') throw new Error('缺少 id')
+    const accept = o.accept === true
+    finalizeDraw(p.historyDir, o.id as string, accept ? 'confirmed' : 'voided')
+    if (accept && validatePeople(o.people)) {
+      snapshotBeforeWrite(p.backupDir, p.rosterFile)
+      const prev = readJsonSafe<{ schema: number; epoch: number }>(p.rosterFile)
+      atomicWriteJson(p.rosterFile, {
+        schema: 1,
+        epoch: Number.isInteger(o.epoch) ? (o.epoch as number) : (prev.value?.epoch ?? 0),
+        people: o.people,
+      })
+    }
+    return { ok: true }
+  })
+
+  /** CSV 导入导出的文件读写（内容校验交给渲染层领域逻辑） */
+  ipcMain.handle('file:export', (_e, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) throw new Error('载荷必须是对象')
+    const o = payload as { name?: unknown; content?: unknown }
+    if (typeof o.name !== 'string' || typeof o.content !== 'string') throw new Error('name/content 必须是字符串')
+    if (o.name.includes('..') || o.name.includes('/') || o.name.includes('\\')) {
+      throw new Error('文件名不允许路径分隔符')
+    }
+    const safe = o.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+    mkdirSync(join(p.dataDir, 'export'), { recursive: true })
+    const target = join(p.dataDir, 'export', safe)
+    // CSV / JSON 文本导出用 atomicWriteFile（string 内容）
+    atomicWriteFile(target, o.content)
+    return { ok: true, path: target }
   })
 }

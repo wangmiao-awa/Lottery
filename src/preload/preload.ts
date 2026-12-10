@@ -41,6 +41,51 @@ const api = {
 
   /** 打开控制台 */
   openConsole: (): Promise<boolean> => ipcRenderer.invoke('window:openConsole'),
+
+  // ── M4：数据持久化 ──
+
+  /** 启动时读状态：名单/设置/悬挂 pending */
+  loadState: (): Promise<{
+    roster: { schema: number; epoch: number; people: unknown[] }
+    settings: Record<string, unknown> | null
+    pendingCount: number
+    pending: Array<{ id: string; chosenId: string; at: number }>
+    paths: { dataDir: string; historyDir: string }
+  }> => ipcRenderer.invoke('state:load'),
+
+  /** 保存名单（原子写 + 写前快照） */
+  saveRoster: (epoch: number, people: unknown[]): Promise<{ ok: boolean; count: number }> =>
+    ipcRenderer.invoke('roster:save', { epoch, people }),
+
+  /** 保存设置 */
+  saveSettings: (patch: Record<string, unknown>): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('settings:save', patch),
+
+  /** 两阶段提交：抽中先 pending，揭晓后 confirm */
+  saveRecord: (payload: {
+    phase: 'pending' | 'confirm'
+    id: string
+    at?: number
+    mode?: string
+    epoch?: number
+    chosenId: string
+    record?: unknown
+    people?: unknown[]
+  }): Promise<{ ok: boolean; phase: string }> => ipcRenderer.invoke('record:save', payload),
+
+  /** 历史记录 */
+  listRecords: (): Promise<unknown[]> => ipcRenderer.invoke('records:list'),
+
+  /** 单条记录导出（验证器输入） */
+  exportRecord: (id: string): Promise<unknown> => ipcRenderer.invoke('records:export', id),
+
+  /** pending 处置（上次未确认的抽取计入/作废） */
+  resolvePending: (payload: { id: string; accept: boolean; people?: unknown[]; epoch?: number }): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('pending:resolve', payload),
+
+  /** 文本导出（CSV / 记录 JSON）到 data/export/ */
+  exportFile: (name: string, content: string): Promise<{ ok: boolean; path: string }> =>
+    ipcRenderer.invoke('file:export', { name, content }),
 }
 
 contextBridge.exposeInMainWorld('lottery', api)
