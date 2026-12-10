@@ -1,0 +1,11 @@
+{
+  "name": "lottery-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "抽奖软件 — Electron 渲染层/主进程/预加载（由根 package.json 驱动构建）",
+  "scripts": {
+    "build": "node ../../scripts/build-orbit.mjs",
+    "build:main": "node ../../scripts/build-main.mjs",
+    "test": "node --test --experimental-strip-types \"../../tests/**/*.test.ts\""
+  }
+}

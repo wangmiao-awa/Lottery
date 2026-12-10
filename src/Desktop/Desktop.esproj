@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.VisualStudio.JavaScript.Project">
+
+  <PropertyGroup>
+    <RootNamespace>Lottery.Desktop</RootNamespace>
+  </PropertyGroup>
+
+</Project>
