@@ -12,7 +12,7 @@
 
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { buildPaths, resolveRoot, type Paths } from '../app/paths.ts'
 import {

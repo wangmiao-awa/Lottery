@@ -130,7 +130,8 @@ internal sealed class LauncherState
             {
                 if (!File.Exists(candidate)) continue;
                 var json = File.ReadAllText(candidate, Encoding.UTF8);
-                var st = JsonSerializer.Deserialize<LauncherState>(json);
+                // ★ AOT：必须用源生成上下文（反射式序列化在 AOT 下被禁用）
+                var st = JsonSerializer.Deserialize(json, LauncherJsonContext.Default.LauncherState);
                 if (st is not null && !string.IsNullOrEmpty(st.Active)) return st;
             }
             catch
@@ -150,7 +151,8 @@ internal sealed class LauncherState
         var dir = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(dir);
         var tmp = Path.Combine(dir, $".{Guid.NewGuid():N}.tmp");
-        var json = JsonSerializer.Serialize(this, JsonOpts);
+        // ★ AOT：用源生成上下文
+        var json = JsonSerializer.Serialize(this, LauncherJsonContext.Default.LauncherState);
 
         using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
         using (var sw = new StreamWriter(fs, new UTF8Encoding(false)))
@@ -190,8 +192,10 @@ internal sealed class IntegrityManifest
         try
         {
             if (!File.Exists(path)) return null;
-            return JsonSerializer.Deserialize<IntegrityManifest>(
-                File.ReadAllText(path, Encoding.UTF8));
+            // ★ AOT：源生成上下文
+            return JsonSerializer.Deserialize(
+                File.ReadAllText(path, Encoding.UTF8),
+                LauncherJsonContext.Default.IntegrityManifest);
         }
         catch
         {

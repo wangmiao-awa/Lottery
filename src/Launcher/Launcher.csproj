@@ -11,6 +11,8 @@
     <!-- M6 启用 NativeAOT：PublishAot=true 时需要 VS 的「使用 C++ 的桌面开发」工作负载 -->
     <PublishAot>false</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- AOT 必需：用源生成器代替反射式 JSON 序列化 -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
 
 </Project>

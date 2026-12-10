@@ -118,9 +118,14 @@ internal sealed class UpdateEngine
     public void WriteReady(string version)
     {
         Directory.CreateDirectory(_paths.UpdatesDir);
-        var ready = new { version, at = DateTimeOffset.UtcNow.ToUnixTimeSeconds() };
+        // ★ AOT：匿名类型无法源生成，改用具名 ReadyMarker
+        var ready = new ReadyMarker
+        {
+            Version = version,
+            At = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        };
         File.WriteAllText(_paths.ReadyFile,
-            JsonSerializer.Serialize(ready, new JsonSerializerOptions { WriteIndented = true }),
+            JsonSerializer.Serialize(ready, LauncherJsonContext.Default.ReadyMarker),
             new UTF8Encoding(false));
     }
 

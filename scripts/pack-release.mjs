@@ -61,6 +61,9 @@ mkdirSync(OTA_DIR, { recursive: true })
 mkdirSync(FULL_DIR, { recursive: true })
 
 // ── 1. 构建 ──
+console.log('[0/6] 构建启动器（NativeAOT 单文件）…')
+execFileSync('node', ['scripts/build-launcher.mjs'], { stdio: 'inherit' })
+
 console.log('[1/6] 构建渲染层与主进程…')
 execFileSync('node', ['scripts/build-orbit.mjs'], { stdio: 'inherit' })
 execFileSync('node', ['scripts/build-main.mjs'], { stdio: 'inherit' })
@@ -237,11 +240,11 @@ function compressDir(srcDir, outZip) {
 
 /** 找启动器 exe（Release 优先，其次 Debug）。 */
 function findLauncherExe() {
-  const candidates = [
-    'src/Launcher/bin/Release/net10.0/win-x64/publish/LotteryLauncher.exe',
-    'src/Launcher/bin/Release/net10.0/LotteryLauncher.exe',
-    'src/Launcher/bin/Debug/net10.0/LotteryLauncher.exe',
-  ]
+  // ⚠️ 必须是 NativeAOT 单文件（scripts/build-launcher.mjs 产出）。
+  //    框架依赖的 bin/.../LotteryLauncher.exe 需要同目录 .dll，
+  //    单独复制进发行包会「启动不了」（实测踩到：
+  //    "The application to execute does not exist: LotteryLauncher.dll"）。
+  const candidates = ['out/launcher/LotteryLauncher.exe']
   for (const c of candidates) {
     if (existsSync(c)) return c
   }
@@ -257,65 +260,24 @@ function findLauncherExe() {
  * @returns 运行时目录（要复制进 app/<ver>/ 的内容），或 null
  */
 function ensureElectronRuntime(ver) {
-  const outDir = 'out/electron'
-  // electron-builder --dir 的产物在 win-unpacked/ 下（不是 outDir 根）
-  const winUnpackedDir = join(outDir, 'win-unpacked')
-  const marker = join(winUnpackedDir, 'Lottery.exe')
-  if (existsSync(marker)) {
-    console.log('  复用已构建的 Electron 运行时 out/electron/win-unpacked/')
-    return winUnpackedDir
-  }
-
-  // electron-builder 需要一个 build 配置
-  const builderCfg = 'electron-builder.yml'
-  if (!existsSync(builderCfg)) {
-    writeFileSync(builderCfg, [
-      'appId: com.wangmiao.lottery',
-      'productName: Lottery',
-      'directories:',
-      '  output: out/electron',
-      '  buildResources: build',
-      'files:',
-      '  - dist/**/*',
-      '  - package.json',
-      'asar: true',
-      'win:',
-      '  target: dir',
-      '  artifactName: Lottery',
-      'electronLanguages:',
-      '  - zh-CN',
-      '  - en-US',
-    ].join('\n') + '\n', 'utf8')
-  }
-
+  /*
+   * 委托给 scripts/build-runtime.mjs（独立脚本，手动可跑）。
+   * 原因：内联 execFileSync 调 electron-builder.cmd 会静默失败
+   * 回退到 240MB 的 node_modules/electron/dist（实测反复踩到）。
+   * 拆成独立脚本后行为稳定，且支持「asar 比代码新则跳过」的缓存判断。
+   */
   try {
-    console.log('  构建精简 Electron 运行时（electron-builder）…')
-    execFileSync('node_modules/.bin/electron-builder.cmd', ['--win', '--dir'], {
-      stdio: 'inherit',
-      env: {
-        ...process.env,
-        // 国内网络：electron 与 builder 工具链走 npmmirror 镜像
-        // （直连 github 会 ECONNRESET，实测）
-        ELECTRON_MIRROR: 'https://npmmirror.com/mirrors/electron/',
-        ELECTRON_BUILDER_BINARIES_MIRROR: 'https://npmmirror.com/mirrors/electron-builder-binaries/',
-        ELECTRON_CACHE: join(process.env.LOCALAPPDATA ?? '', 'electron', 'Cache'),
-        CSC_IDENTITY_AUTO_DISCOVERY: 'false',
-      },
-    })
-    const winUnpacked = join(outDir, 'win-unpacked')
-    if (existsSync(winUnpacked)) {
-      console.log(`  运行时: ${winUnpacked}`)
-      return winUnpacked
-    }
-    if (existsSync(marker)) return outDir
+    execFileSync('node', ['scripts/build-runtime.mjs'], { stdio: 'inherit' })
   } catch (e) {
-    console.warn('  ⚠ electron-builder 失败，回退到 node_modules/electron/dist')
+    console.warn('  ⚠ 运行时构建失败，回退到 node_modules/electron/dist')
+    const fallback = 'node_modules/electron/dist'
+    return existsSync(fallback) ? fallback : null
   }
+
+  const unpacked = join('out/electron', 'win-unpacked')
+  if (existsSync(join(unpacked, 'Lottery.exe'))) return unpacked
 
   const fallback = 'node_modules/electron/dist'
-  if (existsSync(fallback)) {
-    console.warn(`  ⚠ 使用未精简运行时（~240MB）: ${fallback}`)
-    return fallback
-  }
-  return null
+  console.warn(`  ⚠ 未找到 win-unpacked，回退到 ${fallback}`)
+  return existsSync(fallback) ? fallback : null
 }
