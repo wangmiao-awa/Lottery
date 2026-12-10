@@ -7,12 +7,16 @@
  */
 
 import { build } from 'esbuild'
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 
 mkdirSync('dist/orbit', { recursive: true })
 // orbit.html 是 star-orbit 分支的渲染入口：
 // 它引用 ../orbit/*.js，因此把 bundle 同时放进 dist/orbit/，
 // 再把 orbit.html 复制为 dist/renderer/index.html（主进程加载点不变）。
+// xlsx UMD 给 orbit.html 的 Excel 导入用
+if (existsSync('node_modules/xlsx/dist/xlsx.mini.min.js')) {
+  copyFileSync('node_modules/xlsx/dist/xlsx.mini.min.js', 'dist/orbit/xlsx.mini.min.js')
+}
 copyFileSync('src/renderer-orbit/orbit.html', 'dist/renderer/index.html')
 
 await build({

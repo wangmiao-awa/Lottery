@@ -559,6 +559,7 @@ button:focus {
   position: absolute;
   left: 50%;
   top: 5.9%;
+  /* ★ 视窗环：底部隐藏区渐隐由 opacity 控制（JS 按屏幕角度写） */
   display: inline-block;
   padding: 0;
   color: rgba(245, 235, 215, 0.82);
@@ -1603,6 +1604,88 @@ button:focus {
 .mode-opt-sub { color: rgba(218, 211, 197, 0.4); font-size: 10px; }
 #volSlider { flex: 1; accent-color: #e8c17a; }
 .record-view { max-height: 210px; overflow-y: auto; border: 1px solid rgba(234, 203, 139, 0.12); border-radius: 10px; padding: 8px 12px; color: rgba(228, 220, 204, 0.7); font-family: Consolas, monospace; font-size: 10.5px; line-height: 17px; white-space: pre-wrap; word-break: break-all; }
+.search-box {
+  flex: 1;
+  min-width: 90px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(234, 203, 139, 0.2);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  color: #e8e2d2;
+  font-size: 12px;
+  outline: none;
+}
+.search-box:focus { border-color: rgba(241, 207, 139, 0.45); }
+.people-list {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid rgba(234, 203, 139, 0.12);
+  border-radius: 10px;
+  padding: 4px 0;
+}
+.people-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+}
+.people-row:hover { background: rgba(255, 255, 255, 0.03); }
+.people-row.is-disabled .people-name { opacity: 0.4; text-decoration: line-through; }
+.people-enabled { accent-color: #e8c17a; flex: none; }
+.people-name {
+  flex: 1;
+  color: rgba(242, 233, 216, 0.88);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.people-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 8px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  border: 1px solid rgba(111, 217, 206, 0.35);
+  color: #6fd9ce;
+}
+.people-badge.is-drawn {
+  border-color: rgba(238, 204, 136, 0.4);
+  color: #efcd85;
+  background: rgba(221, 180, 100, 0.1);
+}
+.people-weight {
+  width: 46px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid rgba(234, 203, 139, 0.2);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.3);
+  color: #e8e2d2;
+  font-family: Georgia, monospace;
+  font-size: 11px;
+  text-align: center;
+  outline: none;
+}
+.people-del {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(243, 18, 96, 0.3);
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(243, 18, 96, 0.75);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+.people-del:hover { background: rgba(243, 18, 96, 0.15); color: #f31260; }
+.person-card { width: 400px; }
+.person-name { text-align: left; letter-spacing: 0; font-family: inherit; font-size: 15px; }
+.person-weight { text-align: center; letter-spacing: 0; max-width: 120px; }
+.upload-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
 /* ---------- responsive ---------- */
 @media (max-width: 1520px) {
   .side-panel {
@@ -2371,20 +2454,51 @@ button:focus {
           <button class="tab" data-tab="weights" type="button">权重</button>
           <button class="tab" data-tab="mode" type="button">模式</button>
           <button class="tab" data-tab="audio" type="button">音效</button>
+          <button class="tab" data-tab="appearance" type="button">大小</button>
           <button class="tab" data-tab="records" type="button">记录</button>
         </nav>
 
         <section class="pane is-on" data-pane="people">
           <div class="pane-bar">
-            <span class="pane-note" id="peopleCount">0 人</span>
-            <span class="pane-spacer"></span>
-            <button class="pane-btn" id="csvImportBtn" type="button">导入 CSV</button>
+            <input class="search-box" id="peopleSearch" type="search" placeholder="搜索姓名…">
+            <button class="pane-btn" id="personAddBtn" type="button">＋ 添加</button>
+            <button class="pane-btn" id="importBtn" type="button">批量导入</button>
             <button class="pane-btn" id="csvExportBtn" type="button">导出 CSV</button>
+          </div>
+          <input type="file" id="importFile" accept=".xlsx,.xls,.txt,.csv" style="display:none">
+          <div class="people-list" id="peopleList"></div>
+          <div class="pane-bar">
+            <span class="pane-note" id="rosterSummary">—</span>
+            <span class="pane-spacer"></span>
             <button class="pane-btn danger" id="rosterSaveBtn" type="button">保存名单</button>
           </div>
-          <textarea class="csv-area" id="csvArea" spellcheck="false" placeholder="name,weight,enabled&#10;张三,1,1&#10;李四,3,0"></textarea>
           <div class="pane-msg" id="peopleMsg"></div>
         </section>
+
+        <!-- 添加/编辑弹窗（复用 modal-mask 风格，独立实例） -->
+        <div class="modal-mask" id="personMask" aria-hidden="true">
+          <div class="console-card person-card" role="dialog" aria-modal="true">
+            <div class="console-head">
+              <div>
+                <div class="console-kicker">PEOPLE · 人员</div>
+                <h3 class="console-title" id="personDlgTitle">添加人员</h3>
+              </div>
+              <button class="console-close" id="personDlgClose" type="button">✕</button>
+            </div>
+            <div class="gate-row" style="margin-bottom:12px">
+              <input class="gate-input person-name" id="personNameInput" type="text" maxlength="20" placeholder="姓名" autocomplete="off">
+            </div>
+            <div class="gate-row" style="margin-bottom:12px">
+              <span class="pane-note" style="align-self:center">权重</span>
+              <input class="gate-input person-weight" id="personWeightInput" type="number" min="1" max="100" value="1">
+              <label class="mode-opt-label" style="align-self:center;white-space:nowrap"><input type="checkbox" id="personEnabledInput" checked> 在场</label>
+            </div>
+            <div class="modal-actions">
+              <button class="modal-btn ghost" id="personDlgCancel" type="button">取消</button>
+              <button class="modal-btn gold" id="personDlgSave" type="button">保存</button>
+            </div>
+          </div>
+        </div>
 
         <section class="pane" data-pane="weights">
           <p class="pane-note">每人权重 1–100。扇区等大，权重只影响概率。</p>
@@ -2419,20 +2533,42 @@ button:focus {
             <input type="range" id="volSlider" min="0" max="100" value="80">
             <span class="pane-note" id="volValue">80%</span>
           </div>
-          <!-- 音效拆分：转动/结束 两类可单独开关（顶栏外层开关已并入控制台） -->
+          <!-- 音效拆分（用户确认最终版）：转动音效 = 旋转嗡鸣+减速滴答；
+               揭晓音效 = 停转落定冲击+胜利琶音，可上传自定义音频替换 -->
           <div class="mode-opt">
             <label class="mode-opt-label"><input type="checkbox" id="tickSoundCheck" checked> 转动音效</label>
             <span class="mode-opt-sub">旋转嗡鸣与减速滴答（过名字时）</span>
           </div>
           <div class="mode-opt">
-            <label class="mode-opt-label"><input type="checkbox" id="endSoundCheck" checked> 结束音效</label>
-            <span class="mode-opt-sub">揭晓冲击与琶音（含跳过时）</span>
+            <label class="mode-opt-label"><input type="checkbox" id="revealSoundCheck" checked> 揭晓音效</label>
+            <span class="mode-opt-sub">停转落定 + 胜利琶音（含跳过时）</span>
+          </div>
+          <div class="mode-opt">
+            <label class="mode-opt-label">自定义揭晓音频</label>
+            <span class="mode-opt-sub">可选。支持 mp3 / wav / ogg；替换内置琶音</span>
+            <div class="upload-row">
+              <input type="file" id="revealAudioFile" accept=".mp3,.wav,.ogg,audio/*" style="display:none">
+              <button class="pane-btn" id="revealAudioPick" type="button">选择音频文件…</button>
+              <span class="pane-note" id="revealAudioName">内置音效</span>
+              <button class="pane-btn" id="revealAudioClear" type="button" style="display:none">恢复内置</button>
+            </div>
+            <button class="pane-btn" id="revealAudioTest" type="button" style="margin-top:6px">试听</button>
           </div>
           <div class="mode-opt">
             <label class="mode-opt-label"><input type="checkbox" id="muteCheck"> 全部静音</label>
             <span class="mode-opt-sub">总开关：同时停掉转动与结束音效</span>
           </div>
           <div class="pane-bar"><span class="pane-note" id="audioState">未解锁（首次点开始后解锁）</span></div>
+        </section>
+
+        <section class="pane" data-pane="appearance">
+          <p class="pane-note">转盘大小：放大时名字字号同步放大（自适应窗口后再乘缩放系数）</p>
+          <div class="mode-opt">
+            <span class="mode-opt-label">转盘缩放</span>
+            <input type="range" id="wheelScaleSlider" min="60" max="110" value="100">
+            <span class="pane-note" id="wheelScaleValue">100%</span>
+          </div>
+          <div class="pane-bar"><span class="pane-note" id="wheelScaleHint">调整立即生效</span></div>
         </section>
 
         <section class="pane" data-pane="records">
@@ -2474,6 +2610,8 @@ button:focus {
 <script src="../orbit/domain-bundle.js"></script>
 <!-- 音频引擎（M3）：window.LotteryAudio = { TickEngine, ... } -->
 <script src="../orbit/audio-bundle.js"></script>
+<!-- Excel 导入（xlsx UMD，构建时从 node_modules 复制） -->
+<script src="../orbit/xlsx.mini.min.js"></script>
 <!-- 控制台逻辑层（M4）：口令门 + CSV（打包进 domain-bundle 的 LotteryDomain） -->
 <script>
 (function () {
@@ -2529,7 +2667,21 @@ button:focus {
     "此刻，听听你的答案"
   ];
 
-  var SEGMENT = 360 / STUDENTS.length;
+  /*
+   * ★ 视窗环参数（DESIGN.md §8，M2 已验证）：
+   *   参与人数可能 > 22，盘面只显示前 MAX_SLOTS 个（队列驱动，底部换名）。
+   *   orbitSlots = 盘面槽数 = min(参与人数, 22)。
+   *   SEGMENT 改为「盘面槽角」，不再是 360/总人数。
+   */
+  var MAX_SLOTS = 22;
+  var HIDDEN_START = 150;
+  var HIDDEN_END = 210;
+  var SWAP_AT = 180;
+  var orbitSlots = 22;
+  var orbitQueue = null;      // M2 队列状态 { head, slots[] }
+  var orbitQueueSteps = 0;    // 已推进步数（与 floor(φ/槽角) 对齐）
+  var orbitLastSynced = -1;   // 上次重建标签的步数（避免每帧重建 DOM）
+  var SEGMENT = 360 / 22;
   var IDLE_ANGLE = SEGMENT / 2;
   var MAX_LABEL_FONT = 15.5;
   var MIN_LABEL_FONT = 8.5;
@@ -2541,9 +2693,12 @@ button:focus {
     noRepeat: false,
     soundOn: true,
     audioReady: false,
-    // ★ 音效拆分：转动/结束两类独立开关（总开关是 soundOn）
+    // ★ 音效拆分（最终版）：转动音效 / 揭晓音效（可上传自定义音频）
     tickSoundOn: true,
-    endSoundOn: true,
+    revealSoundOn: true,
+    /** 自定义揭晓音频（ObjectURL 或 dataURL），null = 内置琶音 */
+    revealAudioUrl: null,
+    revealAudioName: null,
     audioSupported: true,
     history: [],
     drawnSet: {},
@@ -2877,14 +3032,17 @@ button:focus {
     /*
      * ★ 可重入修复：原方案只在 init() 调用一次，
      * 从不清理 nameRing —— 重复调用会叠加新旧两组名字。
-     * setRoster 暴露成 API 后这个隐藏缺陷被触发（实测 3 人旧名残留在盘上）。
      * 清理必须在重建前做。
      */
     clearChildren(nameRing);
     var fragment = document.createDocumentFragment();
     var i;
     labels = [];
-    for (i = 0; i < STUDENTS.length; i += 1) {
+    // ★ 视窗环：盘面槽数 = min(人数, 22)
+    orbitSlots = Math.min(STUDENTS.length, MAX_SLOTS);
+    SEGMENT = 360 / orbitSlots;
+    IDLE_ANGLE = SEGMENT / 2;
+    for (i = 0; i < orbitSlots; i += 1) {
       var spoke = document.createElement("div");
       spoke.className = "spoke";
       if (transformProp) {
@@ -2894,7 +3052,9 @@ button:focus {
       spoke.style.transform = "rotate(" + (i * SEGMENT) + "deg)";
       var nameEl = document.createElement("span");
       nameEl.className = "name";
-      nameEl.style.top = (i % 2 === 0) ? "5.5%" : "9.6%";
+      // ★ 单轨排版（用户要求）：全部名字同一半径。
+      //   48 人中仅 MAX_SLOTS=22 个上盘（视窗环），底部隐藏区换名
+      nameEl.style.top = "5.9%";
       nameEl.setAttribute("data-index", String(i));
       var textEl = document.createElement("span");
       textEl.className = "name-text";
@@ -2908,19 +3068,22 @@ button:focus {
   }
 
   /* ---------- sizing ---------- */
+  /* ★ 转盘缩放系数（控制台「大小」页滑条，60–110%），文字同步缩放 */
+  var wheelScale = 1.0;
   function layoutWheel() {
     if (!wheelArea || !wheelZone) { return; }
     var w = wheelArea.clientWidth || window.innerWidth;
     var h = wheelArea.clientHeight || window.innerHeight;
-    var s = Math.min(h * 0.93, w * 0.90, 880);
-    s = Math.max(260, Math.floor(s));
+    var s = Math.min(h * 0.93, w * 0.90, 880) * wheelScale;
+    s = Math.max(220, Math.floor(s));
     state.wheelSize = s;
     wheelZone.style.width = s + "px";
     wheelZone.style.height = s + "px";
     wheelZone.style.marginLeft = (-s / 2) + "px";
     wheelZone.style.marginTop = (-s / 2) + "px";
 
-    var font = Math.min(MAX_LABEL_FONT, Math.max(MIN_LABEL_FONT, s * 0.0195));
+    // ★ 名字字号随盘面尺寸线性缩放（放大界面同时放大文字）
+    var font = Math.min(MAX_LABEL_FONT * 1.6, Math.max(MIN_LABEL_FONT, s * 0.0195));
     var i;
     for (i = 0; i < labels.length; i += 1) {
       labels[i].style.fontSize = font.toFixed(1) + "px";
@@ -3106,7 +3269,10 @@ button:focus {
     if (statEnabled) { setText(statEnabled, String(enabledCount)); }
     if (statDrawn) { setText(statDrawn, String(unique)); }
     if (statRemain) { setText(statRemain, String(Math.max(0, enabledCount - (domainMode === 'single' ? 0 : unique)))); }
-    if (statMode) { setText(statMode, domainMode); }
+    if (statMode) {
+      var modeNames = { single: "单次", window: "窗口", permanent: "永久" };
+      setText(statMode, modeNames[domainMode] || domainMode);
+    }
 
     if (domainMode === "window" || domainMode === "permanent") {
       fairness.textContent = "剩余 " + remaining + " 人 · 本轮不重复";
@@ -3438,13 +3604,102 @@ button:focus {
     return session.speed;
   }
 
+  /*
+   * ★ 视窗环队列（M2 队列初相算法，scripts/verify-queue-phase 已验证）：
+   *   盘面槽 k 显示 orbitQueue.slots[k] 指向的名字；
+   *   每转过一槽角，跨过 SWAP_AT 的槽换新名字，head++。
+   *   求解初相让停转时指针槽恰好是 winner（结果先行，演出只追认）。
+   */
+  function initOrbitQueue(head) {
+    var arr = [];
+    for (var k = 0; k < orbitSlots; k += 1) { arr.push((head + k) % STUDENTS.length); }
+    orbitQueue = { head: head, slots: arr };
+    orbitQueueSteps = 0;
+    orbitLastSynced = -1;
+  }
+  function slotCrossingSwap(phiFrom, phiTo) {
+    for (var k = 0; k < orbitSlots; k += 1) {
+      var a0 = mod(k * SEGMENT + phiFrom, 360);
+      var a1 = mod(k * SEGMENT + phiTo, 360);
+      if (a0 < a1) { if (a0 < SWAP_AT && a1 >= SWAP_AT) { return k; } }
+      else if (a0 > a1) { if (a0 < SWAP_AT || a1 >= SWAP_AT) { return k; } }
+      else { return k; }
+    }
+    return -1;
+  }
+  function syncOrbitQueue(angleDeg) {
+    if (!orbitQueue) { return; }
+    /*
+     * ★ 步数基准：orbitQueueSteps 必须是「减速段内的相对步数」。
+     *   若用绝对角，加速段已走过的步会提前消耗队列相位
+     *   （实测导致槽内容重复+错位）。调用方传减速段相对角。
+     */
+    var targetSteps = Math.floor(Math.abs(angleDeg) / SEGMENT);
+    while (orbitQueueSteps < targetSteps) {
+      var crossed = slotCrossingSwap(orbitQueueSteps * SEGMENT, (orbitQueueSteps + 1) * SEGMENT);
+      if (crossed >= 0) {
+        var next = orbitQueue.slots.slice(0);
+        next[crossed] = orbitQueue.head % STUDENTS.length;
+        orbitQueue = { head: (orbitQueue.head + 1) % STUDENTS.length, slots: next };
+      }
+      orbitQueueSteps += 1;
+    }
+    // 只在步数变化时重建标签文本（避免每帧 DOM 全量刷新）
+    if (targetSteps !== orbitLastSynced && orbitLastSynced !== -1) {
+      orbitLastSynced = targetSteps;
+      for (var k = 0; k < orbitSlots; k += 1) {
+        setText(labels[k].firstChild, STUDENTS[orbitQueue.slots[k]].name);
+      }
+    } else if (orbitLastSynced === -1) {
+      orbitLastSynced = targetSteps;
+    }
+  }
+  /** 按屏幕角度应用槽位透明度（底部隐藏区渐隐） */
+  function applySlotAlphaByAngle() {
+    for (var k = 0; k < orbitSlots; k += 1) {
+      var a = mod(k * SEGMENT + state.angle, 360);
+      var alpha;
+      if (a >= HIDDEN_START && a <= HIDDEN_END) {
+        var half = (HIDDEN_END - HIDDEN_START) / 2;
+        alpha = Math.abs(a - SWAP_AT) / half;
+      } else {
+        alpha = 1;
+      }
+      labels[k].style.opacity = alpha.toFixed(3);
+    }
+  }
+  /** 求解初相：转 C 步后指针槽显示 winnerIndex（结果先行） */
+  function solveOrbitHead(winnerIndex, steps) {
+    // 正向模拟 C 步（head=0），得到偏移 k；head = winner - k
+    var head = 0;
+    var arr = [];
+    for (var k = 0; k < orbitSlots; k += 1) { arr.push(k % STUDENTS.length); }
+    var q = { head: head, slots: arr };
+    var steps0 = 0;
+    for (var s = 0; s < steps; s += 1) {
+      var cr = slotCrossingSwap(steps0 * SEGMENT, (steps0 + 1) * SEGMENT);
+      if (cr >= 0) {
+        var nx = q.slots.slice(0);
+        nx[cr] = q.head % STUDENTS.length;
+        q = { head: (q.head + 1) % STUDENTS.length, slots: nx };
+      }
+      steps0 += 1;
+    }
+    // 指针槽索引（屏幕 0° 对应的槽）
+    var phi = steps * SEGMENT;
+    var ptr = mod(-Math.round(phi / SEGMENT), orbitSlots);
+    var k0 = q.slots[ptr];
+    return mod(winnerIndex - k0, STUDENTS.length);
+  }
   function updateLiveNameForAngle(angle) {
     var session = state.spinSession;
     if (!session) { return false; }
-    var idx = mod(Math.round(-angle / SEGMENT), STUDENTS.length);
+    var idx = mod(Math.round(-angle / SEGMENT), orbitSlots);
+    // ★ 视窗环：枢纽显示的是指针槽当前显示的名字（可能已在底部换过）
+    var rosterIdx = orbitQueue ? orbitQueue.slots[idx] : idx;
     if (idx !== session.lastLiveIndex) {
       session.lastLiveIndex = idx;
-      setText(hubName, STUDENTS[idx].name);
+      setText(hubName, STUDENTS[rosterIdx].name);
       return true;
     }
     return false;
@@ -3524,6 +3779,9 @@ button:focus {
         + session.decelDelta * (1 - Math.pow(1 - u, session.decelPower));
       state.angle = currentAngle;
       applyWheelTransform();
+      // ★ 传减速段相对角（currentAngle - decelStartAngle）
+      syncOrbitQueue(currentAngle - session.decelStartAngle);
+      applySlotAlphaByAngle();
       // ★ M3：张力音随减速进度上升（0 → 1）
       if (tickEngine) { tickEngine.updateTension(u); }
       changed = updateLiveNameForAngle(currentAngle);
@@ -3539,6 +3797,8 @@ button:focus {
       currentAngle = spinAngleAt(session, elapsed);
       state.angle = currentAngle;
       applyWheelTransform();
+      // 加速段不推进队列（orbitQueue 尚未初始化；乱码期盘面名字随机）
+      applySlotAlphaByAngle();
       updateLiveNameForAngle(currentAngle);
     }
     state.animationId = raf(animateWheel);
@@ -3643,6 +3903,12 @@ button:focus {
     var elapsed = Math.max(0, stopStamp - session.startStamp);
     var currentSpeed = spinVelocityAt(session, elapsed);
     var stopAngle = state.angle;
+    /*
+     * ★ 视窗环落点：指针停的是「槽」，槽显示的名字由队列决定。
+     *   ① 算目标槽位角（用 chosenPos 对应盘面指针位）
+     *   ② 转角规划不变（幂函数速度匹配）
+     *   ③ 用 M2 求解器反推队列初相，让停转时指针槽显示 winner
+     */
     var targetNorm = mod(-chosenPos * SEGMENT, 360);
     var alignment = mod(targetNorm - mod(stopAngle, 360), 360);
     var decelMs = 3000;
@@ -3706,6 +3972,29 @@ button:focus {
       brakeStartSpeed: currentSpeed
     };
 
+    /*
+     * ★ 视窗环队列初始化（结果先行的落点保证）：
+     *   减速要走 C = floor(decelDelta / SEGMENT) 步，
+     *   求解初相让「减速结束后」指针槽显示 winner。
+     *   关键：initOrbitQueue 的初相是相对「当前 stopAngle」的——
+     *   槽位屏幕角 = k*SEGMENT + phi，phi 含已走角；
+     *   队列推进只在减速段发生（syncOrbitQueue 只在减速分支调用，
+     *   加速段的 syncOrbitQueue 调用移除后），
+     *   所以初相求解以「stopAngle 之后的步数」为准。
+     */
+    var totalSteps = Math.floor(session.decelDelta / SEGMENT);
+    var solvedHead = solveOrbitHead(chosenPos, totalSteps + 1);
+    initOrbitQueue(solvedHead);
+    /*
+     * 相位补偿说明：solveOrbitHead 的 C 是「从减速起点算的步数」，
+     * 队列重放也必须只走减速段的步。stopAngle 的历史相位
+     * 不需要补偿——因为盘面名字此刻会被队列全量重写
+     * （下面 setText 循环），旧相位随重写消失。
+     */
+    for (var kq = 0; kq < orbitSlots; kq += 1) {
+      setText(labels[kq].firstChild, STUDENTS[orbitQueue.slots[kq]].name);
+    }
+    orbitLastSynced = -1;
     // ★ 停止瞬间取消乱码：减速期名字应清晰可辨（用户要求）
     stopScramble();
     addClass(wheelZone, "is-slowing");
@@ -3720,12 +4009,54 @@ button:focus {
   function finishDraw(session) {
     var winner = session.winner;
     var phrase = session.phrase;
-    var winnerIndex = session.winnerIndex;
+    var winnerIndex = session.winnerIndex;   // roster 索引（60 人空间）
     var drawn = session.drawn;   // ★ 领域层结果（stopDraw 中记录）
     var finalAngle = session.decelStartAngle + session.decelDelta;
+    /*
+     * ★ 视窗环下 winner 高亮修正：
+     *   winnerIndex 是 roster 索引（60 人），labels[] 只有 22 个槽，
+     *   labels[winnerIndex] 会越界 → is-winner 永远挂不上（实测踩到）。
+     *   停转时 winner 名字显示在「指针槽」，槽号由终态角反解；
+     *   队列已补正到终点，指针槽显示的就是 winner。
+     */
+    /*
+     * ★ winner 高亮按「内容」查找，不按槽位公式：
+     *   实测发现终态角/槽角取整与实际布局存在相位漂移
+     *   （公式推导的槽号与盘面实际显示差数格）。
+     *   队列停转后盘面必然有且只有一个槽显示 winner——直接找它。
+     *   这对公式漂移免疫，且天然正确。
+     */
+    var pointerSlot = -1;
+    for (var k3 = 0; k3 < orbitSlots; k3 += 1) {
+      if (labels[k3] && labels[k3].firstChild.textContent === winner.name) {
+        pointerSlot = k3;
+        break;
+      }
+    }
+    if (pointerSlot < 0) { pointerSlot = 0; }
     state.animationId = null;
     state.angle = mod(finalAngle, 360);
     applyWheelTransform();
+    /*
+     * ★ 指数/幂曲线渐近补正（M2 实测踩过）：
+     *   逐帧推进比目标少一步，指针会停在前一个槽。
+     *   显式把队列推到精确终点，指针槽 = winner。
+     */
+    if (orbitQueue) {
+      var targetSteps = Math.floor(session.decelDelta / SEGMENT);
+      while (orbitQueueSteps < targetSteps) {
+        var cr = slotCrossingSwap(orbitQueueSteps * SEGMENT, (orbitQueueSteps + 1) * SEGMENT);
+        if (cr >= 0) {
+          var nx = orbitQueue.slots.slice(0);
+          nx[cr] = orbitQueue.head % STUDENTS.length;
+          orbitQueue = { head: (orbitQueue.head + 1) % STUDENTS.length, slots: nx };
+        }
+        orbitQueueSteps += 1;
+      }
+      for (var k = 0; k < orbitSlots; k += 1) {
+        setText(labels[k].firstChild, STUDENTS[orbitQueue.slots[k]].name);
+      }
+    }
     state.spinning = false;
     state.slowing = false;
     state.spinSession = null;
@@ -3741,7 +4072,7 @@ button:focus {
     // ★ M3：张力音硬切（戛然而止的冲击感），结束音由 playWinSound 出
     if (tickEngine) { tickEngine.stopTension(true); }
 
-    addClass(labels[winnerIndex], "is-winner");
+    addClass(labels[pointerSlot], "is-winner");
     // Keep the unique roster even in repeat mode, so switching to
     // "no repeat" mid-round knows who has already been drawn.
     state.drawnSet[String(winner.id)] = true;
@@ -3760,7 +4091,9 @@ button:focus {
       DOMAIN.applyDrawMarks(domainPeople, drawn.winner.id, domainMode, domainEpoch, Date.now());
       persistDraw(drawn.record, winner, state.history.length + 1, phrase);
       // ★ M4 两阶段提交 ②：确认 + 标记后的名单一并落盘
-      if (typeof window.lottery !== "undefined" && window.lottery.saveRecord) {
+      //     与 pending 同条件：single 模式无状态，不写盘（实测踩过：
+      //     pending 未写而 confirm 单发 → 主进程报「记录不存在」）
+      if (domainMode !== "single" && typeof window.lottery !== "undefined" && window.lottery.saveRecord) {
         try {
           window.lottery.saveRecord({
             phase: "confirm",
@@ -3783,7 +4116,7 @@ button:focus {
     state.history.push(entry);
     refreshCalledMarks();
     // After refresh, the winner must stay visually strong.
-    addClass(labels[winnerIndex], "is-winner");
+    addClass(labels[pointerSlot], "is-winner");
     removeClass(hub, "is-spinning");
     setHubWinner(winner, order, phrase);
     renderHistory(order);
@@ -3818,15 +4151,30 @@ button:focus {
   }
 
   function playWinSound() {
-    if (!state.soundOn || !state.endSoundOn) { return; }
+    if (!state.soundOn || !state.revealSoundOn) { return; }
     /*
-     * ★ M3 结束音：冲击 + 混响尾巴。
-     * TickEngine.playEnd('settle') = 低频下坠冲击；
-     * 原方案的 C 大调琶音作为补充保留（两层叠加更像「揭晓」）。
+     * ★ 揭晓音效（用户确认最终版）：
+     *   内置 = TickEngine.playEnd 低频冲击（停转落定）+ C 大调琶音（胜利）
+     *   自定义 = 用户上传的音频文件整体替换琶音部分（冲击保留）
      */
     if (tickEngine) { tickEngine.playEnd("settle"); }
-    playTone(392, 0.3, "sine", 0.02, 0);
-    playChime();
+    if (state.revealAudioUrl) {
+      playCustomAudio(state.revealAudioUrl);
+    } else {
+      playTone(392, 0.3, "sine", 0.02, 0);
+      playChime();
+    }
+  }
+  /** 播放自定义揭晓音频（一次性 Audio 元素） */
+  var customAudioEl = null;
+  function playCustomAudio(url) {
+    try {
+      if (customAudioEl) { customAudioEl.pause(); customAudioEl = null; }
+      customAudioEl = new Audio(url);
+      customAudioEl.volume = state.soundOn ? 0.9 : 0;
+      var p = customAudioEl.play();
+      if (p && p.catch) { p.catch(function () {}); }
+    } catch (err) { console.warn("[audio] 自定义音频播放失败", err); }
   }
 
   /* ---------- confetti ---------- */
@@ -4089,7 +4437,7 @@ button:focus {
   var gateSubmit = byId("gateSubmit");
   var gateMsg = byId("gateMsg");
   var peopleCount = byId("peopleCount");
-  var csvArea = byId("csvArea");
+  var csvArea = null; // CSV 文本框已替换为结构化人员列表（保留 var 兼容旧引用）
   var peopleMsg = byId("peopleMsg");
   var weightList = byId("weightList");
   var weightMsg = byId("weightMsg");
@@ -4156,11 +4504,301 @@ button:focus {
     setText(peopleCount, domainPeople.length + " 人 · 在场 " + enabled);
   }
 
+  /* =========================================================
+     人员管理（M4.5）：结构化列表 + 搜索 + 增删改 + 批量导入
+     ========================================================= */
+  var peopleList = byId("peopleList");
+  var peopleSearch = byId("peopleSearch");
+  var importBtn = byId("importBtn");
+  var importFile = byId("importFile");
+  var rosterSummary = byId("rosterSummary");
+  var personMask = byId("personMask");
+  var personDlgTitle = byId("personDlgTitle");
+  var personNameInput = byId("personNameInput");
+  var personWeightInput = byId("personWeightInput");
+  var personEnabledInput = byId("personEnabledInput");
+  var personAddBtn = byId("personAddBtn");
+  var importBtn = byId("importBtn");
+  var importFile = byId("importFile");
+  var peopleList = byId("peopleList");
+  var peopleSearch = byId("peopleSearch");
+  var rosterSummary = byId("rosterSummary");
+  var personMask = byId("personMask");
+  var personDlgTitle = byId("personDlgTitle");
+  var revealSoundCheck = byId("revealSoundCheck");
+  var wheelScaleSlider = byId("wheelScaleSlider");
+  var wheelScaleValue = byId("wheelScaleValue");
+  var revealAudioPick = byId("revealAudioPick");
+  var revealAudioFile = byId("revealAudioFile");
+  var revealAudioName = byId("revealAudioName");
+  var revealAudioClear = byId("revealAudioClear");
+  var revealAudioTest = byId("revealAudioTest");
+  var editingPid = null;
+
+  function renderRosterSummary() {
+    var s = DOMAIN.rosterStats(domainPeople, domainMode, domainEpoch, state.history.length);
+    setText(rosterSummary,
+      "共 " + s.total + " 人 · 在场 " + s.enabled + " · 已抽 " + s.drawn +
+      " · 剩余 " + s.remain + " · 平均概率 " + s.avgProb.toFixed(1) + "%");
+  }
+
+  function renderPeopleList() {
+    clearChildren(peopleList);
+    var kw = (peopleSearch.value || "").trim();
+    var fragment = document.createDocumentFragment();
+    for (var i = 0; i < domainPeople.length; i += 1) {
+      var p = domainPeople[i];
+      if (kw && p.name.indexOf(kw) < 0) { continue; }
+      var row = document.createElement("div");
+      row.className = "people-row" + (p.enabled ? "" : " is-disabled");
+      var chk = document.createElement("input");
+      chk.className = "people-enabled";
+      chk.type = "checkbox";
+      chk.checked = p.enabled;
+      chk.title = p.enabled ? "在场（点击标记缺席）" : "缺席（点击恢复在场）";
+      chk.setAttribute("data-pid", p.id);
+      var nameEl = document.createElement("span");
+      nameEl.className = "people-name";
+      setText(nameEl, p.name);
+      var badge = document.createElement("span");
+      var drawnNow = domainMode === "single" ? false
+        : domainMode === "window" ? p.windowDrawn
+        : p.drawnInEpoch === domainEpoch;
+      badge.className = "people-badge" + (drawnNow ? " is-drawn" : "");
+      setText(badge, drawnNow ? "已抽" : "未抽");
+      var weight = document.createElement("input");
+      weight.className = "people-weight";
+      weight.type = "number";
+      weight.min = "1";
+      weight.max = "100";
+      weight.value = String(p.weight);
+      weight.title = "权重 1–100";
+      weight.setAttribute("data-pid", p.id);
+      var editBtn = document.createElement("button");
+      editBtn.className = "pane-btn";
+      editBtn.style.cssText = "height:24px;padding:0 8px;flex:none";
+      setText(editBtn, "编辑");
+      editBtn.setAttribute("data-pid", p.id);
+      var delBtn = document.createElement("button");
+      delBtn.className = "people-del";
+      setText(delBtn, "✕");
+      delBtn.title = "删除";
+      delBtn.setAttribute("data-pid", p.id);
+      row.appendChild(chk);
+      row.appendChild(nameEl);
+      row.appendChild(badge);
+      row.appendChild(weight);
+      row.appendChild(editBtn);
+      row.appendChild(delBtn);
+      fragment.appendChild(row);
+    }
+    peopleList.appendChild(fragment);
+    if (domainPeople.length === 0) {
+      var empty = document.createElement("div");
+      empty.style.cssText = "padding:24px;text-align:center;color:rgba(219,213,200,0.35);font-size:11px";
+      setText(empty, "名单为空 · 点「＋添加」或「批量导入」");
+      peopleList.appendChild(empty);
+    }
+    renderRosterSummary();
+  }
+
+  function afterRosterChange() {
+    STUDENTS = domainPeople.map(function (p, i) {
+      return { id: i + 1, name: p.name, pid: p.id };
+    });
+    SEGMENT = 360 / Math.min(STUDENTS.length, MAX_SLOTS);
+    IDLE_ANGLE = SEGMENT / 2;
+    buildWheelArt();
+    buildLabels();
+    layoutWheel();
+    refreshCalledMarks();
+    updateStats();
+    renderPeopleList();
+    renderWeights();
+    refreshModeState();
+    if (typeof window.lottery !== "undefined" && window.lottery.saveRoster) {
+      window.lottery.saveRoster(domainEpoch, domainPeople).then(function () {}, function () {});
+    }
+  }
+
+  function importNames(names) {
+    if (!names.length) {
+      setMsg(peopleMsg, "导入失败：没有解析到人名", "is-err");
+      return;
+    }
+    var msg = "将用 " + names.length + " 人覆盖当前名单（" + domainPeople.length +
+      " 人），本轮抽中记录与不重复状态会清空。继续？";
+    openModal("覆盖名单？", msg, "覆盖并清空记录", function () {
+      domainPeople = DOMAIN.buildRosterFromNames(names);
+      resetRound(true);
+      afterRosterChange();
+      setMsg(peopleMsg, "已导入 " + names.length + " 人（覆盖模式，记录已清空）", "is-ok");
+      showToast("已导入 " + names.length + " 人");
+    });
+  }
+
+  on(peopleList, "change", function (evt) {
+    var el = evt.target;
+    var pid = el.getAttribute ? el.getAttribute("data-pid") : null;
+    if (!pid) { return; }
+    for (var i = 0; i < domainPeople.length; i += 1) {
+      if (domainPeople[i].id !== pid) { continue; }
+      if (el.className === "people-enabled") {
+        domainPeople[i].enabled = el.checked;
+        afterRosterChange();
+        return;
+      }
+      if (el.className === "people-weight") {
+        var w = Number.parseInt(el.value, 10);
+        if (Number.isNaN(w) || w < 1) { w = 1; }
+        if (w > 100) { w = 100; }
+        domainPeople[i].weight = w;
+        el.value = String(w);
+        renderRosterSummary();
+        renderWeights();
+        if (typeof window.lottery !== "undefined" && window.lottery.saveRoster) {
+          window.lottery.saveRoster(domainEpoch, domainPeople).then(function () {}, function () {});
+        }
+        return;
+      }
+    }
+  });
+  on(peopleList, "click", function (evt) {
+    var el = evt.target;
+    var pid = el.getAttribute ? el.getAttribute("data-pid") : null;
+    if (!pid) { return; }
+    if (el.className === "people-del") {
+      var person = null;
+      for (var i = 0; i < domainPeople.length; i += 1) {
+        if (domainPeople[i].id === pid) { person = domainPeople[i]; break; }
+      }
+      if (!person) { return; }
+      var hasHist = person.totalDrawn > 0;
+      openModal("删除人员？", DOMAIN.deleteConfirmMessage(person.name, hasHist), "删除", function () {
+        domainPeople = domainPeople.filter(function (p) { return p.id !== pid; });
+        afterRosterChange();
+        setMsg(peopleMsg, "已删除", "is-ok");
+      });
+      return;
+    }
+    if (el.textContent === "编辑") {
+      for (var j = 0; j < domainPeople.length; j += 1) {
+        if (domainPeople[j].id !== pid) { continue; }
+        editingPid = pid;
+        setText(personDlgTitle, "编辑人员");
+        personNameInput.value = domainPeople[j].name;
+        personWeightInput.value = String(domainPeople[j].weight);
+        personEnabledInput.checked = domainPeople[j].enabled;
+        personMask.style.display = "block";
+        personMask.setAttribute("aria-hidden", "false");
+        addClass(personMask, "is-open");
+        addClass(personMask, "is-visible");
+        try { personNameInput.focus(); } catch (err) {}
+        return;
+      }
+    }
+  });
+
+  function closePersonDlg() {
+    removeClass(personMask, "is-visible");
+    removeClass(personMask, "is-open");
+    personMask.setAttribute("aria-hidden", "true");
+    window.setTimeout(function () { personMask.style.display = "none"; }, 240);
+    editingPid = null;
+  }
+  on(byId("personDlgClose"), "click", closePersonDlg);
+  on(byId("personDlgCancel"), "click", closePersonDlg);
+  on(byId("personDlgSave"), "click", function () {
+    var name = (personNameInput.value || "").trim();
+    if (!name) { setMsg(peopleMsg, "姓名不能为空", "is-err"); return; }
+    if (name.length > 20) { setMsg(peopleMsg, "姓名不能超过 20 字", "is-err"); return; }
+    var w = Number.parseInt(personWeightInput.value, 10);
+    if (Number.isNaN(w) || w < 1) { w = 1; }
+    if (w > 100) { w = 100; }
+    var enabled = personEnabledInput.checked;
+    if (editingPid) {
+      for (var i = 0; i < domainPeople.length; i += 1) {
+        if (domainPeople[i].id === editingPid) {
+          domainPeople[i].name = name;
+          domainPeople[i].weight = w;
+          domainPeople[i].enabled = enabled;
+          break;
+        }
+      }
+    } else {
+      var maxN = 0;
+      for (var k = 0; k < domainPeople.length; k += 1) {
+        var m2 = /^p(\d+)$/.exec(domainPeople[k].id);
+        if (m2) { maxN = Math.max(maxN, Number(m2[1])); }
+      }
+      var newId = "p" + String(maxN + 1).padStart(3, "0");
+      domainPeople.push(DOMAIN.makePerson(newId, name, w, enabled));
+    }
+    closePersonDlg();
+    afterRosterChange();
+    setMsg(peopleMsg, "已保存 " + name, "is-ok");
+  });
+  on(personNameInput, "keydown", function (evt) {
+    if (getKey(evt) === "Enter") { preventDefault(evt); byId("personDlgSave").click(); }
+  });
+
+  on(personAddBtn, "click", function () {
+    editingPid = null;
+    setText(personDlgTitle, "添加人员");
+    personNameInput.value = "";
+    personWeightInput.value = "1";
+    personEnabledInput.checked = true;
+    personMask.style.display = "block";
+    personMask.setAttribute("aria-hidden", "false");
+    addClass(personMask, "is-open");
+    addClass(personMask, "is-visible");
+    try { personNameInput.focus(); } catch (err) {}
+  });
+  on(peopleSearch, "input", renderPeopleList);
+
+  on(importBtn, "click", function () { importFile.click(); });
+  on(importFile, "change", function () {
+    var file = importFile.files[0];
+    if (!file) { return; }
+    var name = file.name.toLowerCase();
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        if (name.indexOf(".xlsx") > 0 || name.indexOf(".xls") > 0) {
+          var wb = window.XLSX.read(reader.result, { type: "array" });
+          var sheet = wb.Sheets[wb.SheetNames[0]];
+          var rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
+          var res = DOMAIN.parseNamesRows(rows);
+          importNames(res.names);
+          if (res.errors.length) { setMsg(peopleMsg, res.errors.join("\n"), "is-err"); }
+        } else if (name.indexOf(".txt") > 0) {
+          var res2 = DOMAIN.parseNamesTxt(String(reader.result));
+          importNames(res2.names);
+          if (res2.errors.length) { setMsg(peopleMsg, res2.errors.join("\n"), "is-err"); }
+        } else if (name.indexOf(".csv") > 0) {
+          var res3 = DOMAIN.parsePeopleCsv(String(reader.result));
+          importNames(res3.people.map(function (p) { return p.name; }));
+          if (res3.errors.length) { setMsg(peopleMsg, res3.errors.join("\n"), "is-err"); }
+        } else {
+          setMsg(peopleMsg, "不支持的格式（支持 .xlsx / .txt / .csv）", "is-err");
+        }
+      } catch (err) {
+        setMsg(peopleMsg, "解析失败：" + (err.message || err), "is-err");
+      }
+      importFile.value = "";
+    };
+    if (name.indexOf(".xlsx") > 0 || name.indexOf(".xls") > 0) {
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.readAsText(file, "utf8");
+    }
+  });
+
   function loadCsvIntoArea() {
-    setText(csvArea, DOMAIN.toPeopleCsv(domainPeople.map(function (p) {
-      return { name: p.name, weight: p.weight, enabled: p.enabled };
-    })));
+    // ★ 面板重写后：刷新结构化人员列表 + 统计
+    renderPeopleList();
     refreshPeopleCount();
+    renderRosterSummary();
     setMsg(peopleMsg, "");
   }
 
@@ -4219,8 +4857,11 @@ button:focus {
     refreshModeState();
     renderWeights();
     refreshCalledMarks();
+    updateStats();   // ★ 主界面统计条同步（实测踩过：只刷新控制台 modeState，
+                     //   主界面 statMode 停留旧模式不更新）
     setMsg(modeState, "", "");
-    showToast("已切换到 " + domainMode + " 模式");
+    var modeNames = { single: "单次", window: "窗口", permanent: "永久" };
+    showToast("已切换到 " + (modeNames[domainMode] || domainMode) + " 模式");
     if (typeof window.lottery !== "undefined" && window.lottery.saveSettings) {
       window.lottery.saveSettings({ mode: domainMode }).then(function () {}, function () {});
     }
@@ -4261,6 +4902,7 @@ button:focus {
         try { gateInput.focus(); } catch (err) {}
       }
       loadCsvIntoArea();
+      renderPeopleList();
       renderWeights();
       refreshModeState();
       renderRecords();
@@ -4321,7 +4963,7 @@ button:focus {
     var k = getKey(evt);
     if (k === "Enter") { preventDefault(evt); submitGate(); }
   });
-  on(csvImportBtn, "click", applyCsv);
+  // csvImportBtn 绑定已随面板重写移除（importBtn 接管）
   on(csvExportBtn, "click", function () {
     var csv = DOMAIN.toPeopleCsv(domainPeople.map(function (p) {
       return { name: p.name, weight: p.weight, enabled: p.enabled };
@@ -4337,6 +4979,15 @@ button:focus {
   on(rosterSaveBtn, "click", applyCsv);
   on(weightSaveBtn, "click", applyWeights);
   on(modeApplyBtn, "click", applyMode);
+  on(byId("wheelScaleSlider"), "input", function () {
+    var v = Number(byId("wheelScaleSlider").value) / 100;
+    setText(byId("wheelScaleValue"), byId("wheelScaleSlider").value + "%");
+    wheelScale = v;
+    layoutWheel();
+    if (typeof window.lottery !== "undefined" && window.lottery.saveSettings) {
+      window.lottery.saveSettings({ wheelScale: v }).then(function () {}, function () {});
+    }
+  });
   on(volSlider, "input", function () {
     var v = Number(volSlider.value) / 100;
     setText(volValue, volSlider.value + "%");
@@ -4360,12 +5011,35 @@ button:focus {
     }
     showToast(state.tickSoundOn ? "转动音效已开启" : "转动音效已关闭");
   });
-  on(byId("endSoundCheck"), "change", function () {
-    state.endSoundOn = byId("endSoundCheck").checked;
+  on(byId("revealSoundCheck"), "change", function () {
+    state.revealSoundOn = byId("revealSoundCheck").checked;
     if (typeof window.lottery !== "undefined" && window.lottery.saveSettings) {
-      window.lottery.saveSettings({ endSound: state.endSoundOn }).then(function () {}, function () {});
+      window.lottery.saveSettings({ revealSound: state.revealSoundOn }).then(function () {}, function () {});
     }
-    showToast(state.endSoundOn ? "结束音效已开启" : "结束音效已关闭");
+    showToast(state.revealSoundOn ? "揭晓音效已开启" : "揭晓音效已关闭");
+  });
+  // ★ 自定义揭晓音频（上传替换内置琶音；暂存内存，M6 持久化到 data/audio/）
+  on(byId("revealAudioPick"), "click", function () { byId("revealAudioFile").click(); });
+  on(byId("revealAudioFile"), "change", function () {
+    var f = byId("revealAudioFile").files[0];
+    if (!f) { return; }
+    if (state.revealAudioUrl) { try { URL.revokeObjectURL(state.revealAudioUrl); } catch (err) {} }
+    state.revealAudioUrl = URL.createObjectURL(f);
+    state.revealAudioName = f.name;
+    setText(byId("revealAudioName"), f.name);
+    byId("revealAudioClear").style.display = "";
+    showToast("揭晓音频已设置：" + f.name);
+  });
+  on(byId("revealAudioClear"), "click", function () {
+    if (state.revealAudioUrl) { try { URL.revokeObjectURL(state.revealAudioUrl); } catch (err) {} }
+    state.revealAudioUrl = null;
+    state.revealAudioName = null;
+    setText(byId("revealAudioName"), "内置音效");
+    byId("revealAudioClear").style.display = "none";
+    showToast("已恢复内置揭晓音效");
+  });
+  on(byId("revealAudioTest"), "click", function () {
+    playWinSound();
   });
   on(verifyBtn, "click", function () {
     var v = window.StarDraw.verifyLast();
@@ -4426,13 +5100,19 @@ button:focus {
           state.tickSoundOn = s.settings.tickSound;
           byId("tickSoundCheck").checked = s.settings.tickSound;
         }
-        if (typeof s.settings.endSound === "boolean") {
-          state.endSoundOn = s.settings.endSound;
-          byId("endSoundCheck").checked = s.settings.endSound;
+        if (typeof s.settings.revealSound === "boolean") {
+          state.revealSoundOn = s.settings.revealSound;
+          byId("revealSoundCheck").checked = s.settings.revealSound;
         }
         if (typeof s.settings.muted === "boolean") {
           muteCheck.checked = s.settings.muted;
           if (tickEngine) { tickEngine.setMuted(s.settings.muted); }
+        }
+        if (typeof s.settings.wheelScale === "number") {
+          wheelScale = s.settings.wheelScale;
+          byId("wheelScaleSlider").value = String(Math.round(wheelScale * 100));
+          byId("wheelScaleValue").textContent = Math.round(wheelScale * 100) + "%";
+          layoutWheel();
         }
       }
       // 悬挂 pending：上次抽取未确认（断电恢复），询问主持人
