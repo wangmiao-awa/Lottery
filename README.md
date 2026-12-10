@@ -117,5 +117,3 @@ Lottery/
 ## 许可证
 
 [MIT License](./LICENSE) © 2026 wangmiao-awa
-
-简单说：可以自由使用、修改、分发（包括商用），只需保留版权声明和许可证文本。
