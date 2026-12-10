@@ -1,0 +1,44 @@
+# electron-builder 配置（M6 整包打包用）
+#
+# 目标：产出「精简 Electron 运行时 + 应用代码」的 win-unpacked 目录，
+#      由 pack-release.mjs 合入 app/<ver>/ 后打成绿色整包。
+#
+# 关键点：
+#   · main 指向 dist/main/main.cjs（不是默认 index.js）
+#   · asar 打包（体积小、启动快、防随手改）
+#   · electronLanguages 裁剪到 zh-CN/en-US（默认 50+ 语言，省 ~30MB）
+#   · 不含 pdb/调试符号
+
+appId: com.wangmiao.lottery
+productName: Lottery
+copyright: Copyright © 2026 wangmiao-awa
+
+directories:
+  output: out/electron
+  buildResources: build
+
+# 应用代码入口（Electron 靠 package.json 的 main 字段）
+extraMetadata:
+  main: dist/main/main.cjs
+
+# 打进 asar 的内容
+files:
+  - dist/**/*
+  - "!**/*.map"
+  - package.json
+
+asar: true
+
+# 裁剪语言包（默认含 50+ 种，只留中英）
+electronLanguages:
+  - zh-CN
+  - en-US
+
+win:
+  target: dir
+  artifactName: Lottery
+  # 不签名（用户明确不要代码签名，绿色分发）
+  signAndEditExecutable: false
+
+# 排除调试符号
+buildDependenciesFromSource: false
