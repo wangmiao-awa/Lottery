@@ -3832,8 +3832,10 @@ button:focus {
        */
       syncOrbitQueue(currentAngle);
       applySlotAlphaByAngle();
-      // ★ M3：张力音随减速进度上升（0 → 1）
-      if (tickEngine) { tickEngine.updateTension(u); }
+      // ★ 张力音随减速进度上升（0 → 1）；受转动音效开关控制
+      if (tickEngine && state.tickSoundOn && !mutedNow()) {
+        tickEngine.updateTension(u);
+      }
       changed = updateLiveNameForAngle(currentAngle);
       /*
        * ★ tick 全程响起（用户反馈：只有快停下才出现嗒嗒声）。
@@ -3937,11 +3939,15 @@ button:focus {
     startScramble();
     setText(sideStatus, "星轨转动中 · 点击“停止抽取”开始减速");
     setText(liveRegion, "转盘已开始，点击停止后减速三秒揭晓");
-    if (state.soundOn) {
+    /*
+     * ★ 开始提示音属于「转动音效」：必须检查 tickSoundOn。
+     *   实测踩过：只检查 soundOn（总开关），关掉转动音效后
+     *   开始仍会响 2 个 osc —— 那就是用户听到的残留声音。
+     */
+    if (state.soundOn && state.tickSoundOn && !mutedNow()) {
       ensureAudio();
       if (!state.audioSupported) { updateSoundButton(); }
       playStartTone();
-      // 减速段的张力音由 stopDraw 启动（见 stopDraw 末尾）
     }
     state.animationId = raf(animateWheel);
   }
@@ -4150,7 +4156,10 @@ button:focus {
     // ★ 巡航 AM 嗡鸣停掉（减速段改离散 tick），否则两层叠响
     if (tickEngine) {
       tickEngine.stopAm();
-      tickEngine.startTension();
+      // ★ 张力音属于转动音效，必须受开关控制（否则关掉后仍有嗡嗡声）
+      if (state.tickSoundOn && !mutedNow()) {
+        tickEngine.startTension();
+      }
     }
     setText(sideStatus, "减速中 · 答案即将揭晓");
     setText(liveRegion, "已停止转动，正在减速三秒");
@@ -5187,6 +5196,8 @@ button:focus {
     if (tickEngine) {
       if (!state.tickSoundOn) {
         tickEngine.stopAm();
+        // ★ 同时硬切张力音（嗡嗡声来源）
+        tickEngine.stopTension(true);
       } else if (state.phase === "cruising") {
         var amHz2 = Math.max(10, Math.min(45, (state.cruiseSpeed || 900) / 360 * orbitSlots * 0.5));
         tickEngine.startAm(amHz2);
