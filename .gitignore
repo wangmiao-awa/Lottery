@@ -72,3 +72,8 @@ desktop.ini
 
 # 沙箱 ACL 恢复工具产物（非项目文件）
 .acl-recovery/
+
+# M6 测试夹具与发布产物
+.m6test/
+release/
+*.key
