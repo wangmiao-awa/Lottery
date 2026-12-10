@@ -8,8 +8,12 @@
 <title>星轨点名 · 抽奖</title>
 <style>
 /* =========================================================
-   星轨点名 / STAR ORBIT
+   星轨点名 / STAR ORBIT —— 皮肤「starorbit」
    单文件、离线可用、无外部依赖
+
+   皮肤化约定：本文件全部样式即 data-skin="starorbit" 的
+   皮肤层。app 根元素带 data-skin 属性；M5 引入第二套皮肤时，
+   新皮肤文件以 [data-skin="xxx"] 前缀覆盖本文件选择器即可。
    ========================================================= */
 html, body {
   width: 100%;
@@ -1342,6 +1346,41 @@ button:focus {
   background: rgba(218, 181, 107, 0.6);
   vertical-align: middle;
 }
+/* ---------- M4 统计条（数据外露） ---------- */
+.stats-row {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 10px;
+}
+.stat {
+  flex: 1;
+  padding: 7px 4px 5px;
+  border: 1px solid rgba(233, 198, 130, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  text-align: center;
+}
+.stat-num {
+  display: block;
+  color: #f1d395;
+  font-family: Georgia, "Microsoft YaHei", serif;
+  font-size: 17px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-num.stat-mode {
+  font-size: 12px;
+  line-height: 25px;
+  letter-spacing: 0.04em;
+}
+.stat-label {
+  display: block;
+  margin-top: 2px;
+  color: rgba(224, 219, 205, 0.45);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+
 /* ---------- confetti & transient layers ---------- */
 .confetti-layer {
   position: absolute;
@@ -2194,7 +2233,8 @@ button:focus {
 </style>
 </head>
 <body>
-<div class="app" id="app">
+<!-- data-skin：皮肤命名空间。starorbit = 星轨点名演出层（当前唯一皮肤，M5 可扩展） -->
+<div class="app" id="app" data-skin="starorbit">
   <div class="sky" aria-hidden="true">
     <div class="nebula nebula-a"></div>
     <div class="nebula nebula-b"></div>
@@ -2205,20 +2245,10 @@ button:focus {
   </div>
 
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">抽</div>
-      <div class="brand-text">
-        <h1>星轨点名</h1>
-        <p class="eyebrow">CLASSROOM ORBIT · 48 STARS</p>
-        <p class="tagline">循着微光，遇见此刻的答案</p>
-      </div>
-    </div>
+    <!-- 左上角品牌介绍区按需求移除；顶栏只保留操作按钮 -->
     <div class="actions">
       <button class="ctrl" id="consoleBtn" type="button" title="控制台（需动态口令）">
         <span class="ctrl-icon" aria-hidden="true">⚙</span><span class="ctrl-label">控制台</span>
-      </button>
-      <button class="ctrl" id="soundBtn" type="button" title="开启或关闭音效" aria-pressed="true">
-        <span class="ctrl-icon sound-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="ctrl-label">音效</span>
       </button>
       <button class="ctrl" id="fullscreenBtn" type="button" title="进入或退出全屏">
         <span class="ctrl-icon fs-icon" aria-hidden="true"></span><span class="ctrl-label" id="fullscreenLabel">全屏</span>
@@ -2273,6 +2303,14 @@ button:focus {
       </div>
       <div class="side-status" id="sideStatus">等待星轨启动 · 按下按钮开始</div>
 
+      <!-- ★ 统计数据外露（原在控制台内）：在场 / 已抽 / 剩余 / 模式 -->
+      <div class="stats-row" id="statsRow">
+        <div class="stat"><span class="stat-num" id="statEnabled">0</span><span class="stat-label">在场</span></div>
+        <div class="stat"><span class="stat-num" id="statDrawn">0</span><span class="stat-label">已抽</span></div>
+        <div class="stat"><span class="stat-num" id="statRemain">0</span><span class="stat-label">剩余</span></div>
+        <div class="stat"><span class="stat-num stat-mode" id="statMode">single</span><span class="stat-label">模式</span></div>
+      </div>
+
       <div class="record-list" id="recordList" role="list" aria-label="本轮抽中记录">
         <div class="record-empty">
           <span class="empty-star" aria-hidden="true">✦</span>
@@ -2282,23 +2320,16 @@ button:focus {
 
       <div class="side-rule"></div>
 
-      <div class="mode-row">
-        <div class="mode-text">
-          <span class="mode-label">本轮不重复</span>
-          <span class="mode-sub" id="modeSub">关闭 · 每一抽独立随机</span>
-        </div>
-        <button class="mini-switch" id="noRepeatSwitch" type="button" title="开启后，抽过的同学在本轮不再出现" aria-pressed="false">
-          <span class="switch-knob" aria-hidden="true"></span>
-        </button>
-      </div>
+      <!-- 「本轮不重复」开关已移除：与控制台模式面板重复，
+           模式切换集中在控制台「模式」页（single/window/permanent） -->
 
       <button class="start-btn" id="startBtn" type="button">
         <span class="start-star" id="startStar" aria-hidden="true">✦</span>
         <span class="start-label" id="startLabel">开始抽取</span>
         <span class="start-arrow" aria-hidden="true">›</span>
       </button>
-      <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 减速固定 3 秒</p>
-      <div class="side-foot"><span class="fair-dot"></span><span id="fairness">48 位同学 · 全员等概率</span><span class="fair-dot"></span></div>
+      <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 模式与权重在控制台调整</p>
+      <div class="side-foot"><span class="fair-dot"></span><span id="fairness">全员等概率 · 可验证</span><span class="fair-dot"></span></div>
     </aside>
 
     <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
@@ -2324,7 +2355,8 @@ button:focus {
           <span class="gate-run-label">运行码</span>
           <span class="gate-run-code" id="gateRunCode">1.0.00000000</span>
         </div>
-        <p class="gate-hint">口令 = 运行码第 3、4 位拼成两位数，加 7 取后两位。5 次错误锁定 60 秒。</p>
+        <!-- 口令算法不外露（用户要求）；只提示防护行为 -->
+        <p class="gate-hint" id="gateHint">输入本机动态口令解锁 · 5 次错误锁定 60 秒 · 解锁后 30 分钟内免验证</p>
         <div class="gate-row">
           <input class="gate-input" id="gateInput" type="password" inputmode="numeric" maxlength="2" placeholder="口令" autocomplete="off">
           <button class="modal-btn gold gate-btn" id="gateSubmit" type="button">解锁</button>
@@ -2387,9 +2419,18 @@ button:focus {
             <input type="range" id="volSlider" min="0" max="100" value="80">
             <span class="pane-note" id="volValue">80%</span>
           </div>
+          <!-- 音效拆分：转动/结束 两类可单独开关（顶栏外层开关已并入控制台） -->
           <div class="mode-opt">
-            <label class="mode-opt-label"><input type="checkbox" id="muteCheck"> 静音</label>
-            <span class="mode-opt-sub">静音会同时停掉 AM 层与 tick</span>
+            <label class="mode-opt-label"><input type="checkbox" id="tickSoundCheck" checked> 转动音效</label>
+            <span class="mode-opt-sub">旋转嗡鸣与减速滴答（过名字时）</span>
+          </div>
+          <div class="mode-opt">
+            <label class="mode-opt-label"><input type="checkbox" id="endSoundCheck" checked> 结束音效</label>
+            <span class="mode-opt-sub">揭晓冲击与琶音（含跳过时）</span>
+          </div>
+          <div class="mode-opt">
+            <label class="mode-opt-label"><input type="checkbox" id="muteCheck"> 全部静音</label>
+            <span class="mode-opt-sub">总开关：同时停掉转动与结束音效</span>
           </div>
           <div class="pane-bar"><span class="pane-note" id="audioState">未解锁（首次点开始后解锁）</span></div>
         </section>
@@ -2500,6 +2541,9 @@ button:focus {
     noRepeat: false,
     soundOn: true,
     audioReady: false,
+    // ★ 音效拆分：转动/结束两类独立开关（总开关是 soundOn）
+    tickSoundOn: true,
+    endSoundOn: true,
     audioSupported: true,
     history: [],
     drawnSet: {},
@@ -2673,16 +2717,18 @@ button:focus {
   var startBtn = byId("startBtn");
   var startLabel = byId("startLabel");
   var startStar = byId("startStar");
-  var soundBtn = byId("soundBtn");
+  // 顶栏音效开关已并入控制台（音效面板），soundBtn 不再存在
+  var soundBtn = null;
   var fullscreenBtn = byId("fullscreenBtn");
   var fullscreenLabel = byId("fullscreenLabel");
   var resetBtn = byId("resetBtn");
-  var noRepeatSwitch = byId("noRepeatSwitch");
+  // 主界面「本轮不重复」开关已移除（与控制台模式面板重复）
+  var noRepeatSwitch = null;
   var recordList = byId("recordList");
   var drawCount = byId("drawCount");
   var sideStatus = byId("sideStatus");
   var fairness = byId("fairness");
-  var modeSub = byId("modeSub");
+  var modeSub = null; // 原 mode-row 已删，模式状态在统计条 statMode
   var confettiLayer = byId("confettiLayer");
   var toast = byId("toast");
   var liveRegion = byId("liveRegion");
@@ -2975,6 +3021,7 @@ button:focus {
     playTone(587.33, 0.22, "sine", 0.02, 0.06);
   }
   function playTick() {
+    if (!state.tickSoundOn) { return; }
     /*
      * ★ M3 音频引擎接管 tick：
      * 原方案 playTone(1260) 在 rAF 里直接发声，主线程抖动 ±15ms
@@ -2992,15 +3039,8 @@ button:focus {
     playTone(1046.5, 0.55, "sine", 0.018, 0.17);
   }
   function updateSoundButton() {
-    if (state.soundOn && state.audioSupported) {
-      removeClass(soundBtn, "is-muted");
-      soundBtn.setAttribute("aria-pressed", "true");
-      soundBtn.title = "关闭音效";
-    } else {
-      addClass(soundBtn, "is-muted");
-      soundBtn.setAttribute("aria-pressed", "false");
-      soundBtn.title = state.audioSupported ? "开启音效" : "当前浏览器不支持音效";
-    }
+    // 顶栏音效按钮已移除；音效开关在控制台音效面板，
+    // 这里仅保留函数壳供既有调用点使用（空操作）
   }
 
   /* ---------- UI text / state ---------- */
@@ -3048,14 +3088,30 @@ button:focus {
     var unique = uniqueDrawnCount();
     var remaining = STUDENTS.length - unique;
     drawCount.textContent = formatCount();
-    if (state.noRepeat) {
-      modeSub.textContent = "开启 · 已抽过的不再出现";
-      noRepeatSwitch.setAttribute("aria-pressed", "true");
+    /*
+     * ★ 统计数据外露（原在控制台）：在场/已抽/剩余/模式 四格
+     * 模式语义（领域层三模式）：
+     *   single    每一抽独立随机（可重复）
+     *   window    本轮不重复（drawnSet 计数）
+     *   permanent 本轮不重复 + epoch 轮次
+     */
+    var statEnabled = byId("statEnabled");
+    var statDrawn = byId("statDrawn");
+    var statRemain = byId("statRemain");
+    var statMode = byId("statMode");
+    var enabledCount = 0;
+    for (var i = 0; i < domainPeople.length; i += 1) {
+      if (domainPeople[i].enabled) { enabledCount += 1; }
+    }
+    if (statEnabled) { setText(statEnabled, String(enabledCount)); }
+    if (statDrawn) { setText(statDrawn, String(unique)); }
+    if (statRemain) { setText(statRemain, String(Math.max(0, enabledCount - (domainMode === 'single' ? 0 : unique)))); }
+    if (statMode) { setText(statMode, domainMode); }
+
+    if (domainMode === "window" || domainMode === "permanent") {
       fairness.textContent = "剩余 " + remaining + " 人 · 本轮不重复";
     } else {
-      modeSub.textContent = "关闭 · 每一抽独立随机";
-      noRepeatSwitch.setAttribute("aria-pressed", "false");
-      fairness.textContent = STUDENTS.length + " 位同学 · 全员等概率";
+      fairness.textContent = enabledCount + " 位同学 · 独立随机";
     }
     if (!state.spinning) {
       if (state.history.length > 0) {
@@ -3064,8 +3120,8 @@ button:focus {
       } else {
         sideStatus.textContent = "等待星轨启动 · 按下按钮开始";
       }
-      if (state.noRepeat && remaining === 0 && state.history.length > 0) {
-        sideStatus.textContent = "本轮 " + STUDENTS.length + " 人已全部抽到 · 可开启新一轮";
+      if (domainMode !== "single" && remaining === 0 && state.history.length > 0) {
+        sideStatus.textContent = "本轮全部抽到 · 可开启新一轮";
       }
     }
   }
@@ -3159,7 +3215,7 @@ button:focus {
   }
   function setBusyUI(busy) {
     state.spinning = busy;
-    noRepeatSwitch.disabled = busy;
+    if (noRepeatSwitch) { noRepeatSwitch.disabled = busy; }
     resetBtn.disabled = busy;
     addClass(app, "is-drawing");
     if (busy) {
@@ -3358,10 +3414,8 @@ button:focus {
       record: record
     };
     persistedRecords.push(entry);
-    // Electron：走 IPC 落盘（M4 控制台接入后启用；当前主进程尚未注册该通道）
-    if (window.lottery && window.lottery.saveRecord) {
-      try { window.lottery.saveRecord(entry); } catch (err) {}
-    }
+    // ★ 正式落盘由两阶段提交承担（stopDraw→pending / finishDraw→confirm），
+    // 这里不再重复调用 —— 旧占位调用无 phase 字段，会触发主进程 phase 校验错误
     return entry;
   }
 
@@ -3652,6 +3706,8 @@ button:focus {
       brakeStartSpeed: currentSpeed
     };
 
+    // ★ 停止瞬间取消乱码：减速期名字应清晰可辨（用户要求）
+    stopScramble();
     addClass(wheelZone, "is-slowing");
     setHubSlowing();
     updateStartButton();
@@ -3677,7 +3733,7 @@ button:focus {
     removeClass(wheelZone, "is-slowing");
     addClass(wheelZone, "is-settled");
     startBtn.disabled = false;
-    noRepeatSwitch.disabled = false;
+    if (noRepeatSwitch) { noRepeatSwitch.disabled = false; }
     resetBtn.disabled = false;
     removeClass(app, "is-drawing");
     // §k：停止乱码，恢复全部真实名字（winner 高亮随 applyHighlight）
@@ -3762,7 +3818,7 @@ button:focus {
   }
 
   function playWinSound() {
-    if (!state.soundOn) { return; }
+    if (!state.soundOn || !state.endSoundOn) { return; }
     /*
      * ★ M3 结束音：冲击 + 混响尾巴。
      * TickEngine.playEnd('settle') = 低频下坠冲击；
@@ -3904,6 +3960,7 @@ button:focus {
 
   /* ---------- mode / controls ---------- */
   function toggleNoRepeat() {
+    // 主界面开关已移除；模式切换走控制台「模式」面板（setMode）
     if (state.spinning) { return; }
     state.noRepeat = !state.noRepeat;
     /*
@@ -3921,17 +3978,8 @@ button:focus {
     setText(liveRegion, state.noRepeat ? "已开启本轮不重复" : "已关闭本轮不重复");
   }
   function toggleSound() {
-    if (!state.audioSupported) {
-      showToast("当前浏览器不支持音效，但抽签功能不受影响");
-      return;
-    }
-    state.soundOn = !state.soundOn;
-    if (state.soundOn) {
-      ensureAudio();
-      playTone(880, 0.12, "sine", 0.026, 0);
-    }
-    updateSoundButton();
-    showToast(state.soundOn ? "音效已开启" : "音效已关闭");
+    // 顶栏音效按钮已移除；总静音在控制台「全部静音」
+    if (tickEngine) { tickEngine.setMuted(!state.soundOn); }
   }
   function askReset() {
     if (state.spinning) {
@@ -3983,8 +4031,8 @@ button:focus {
   });
 
   on(startBtn, "click", handlePrimaryAction);
-  on(noRepeatSwitch, "click", toggleNoRepeat);
-  on(soundBtn, "click", toggleSound);
+  // noRepeatSwitch 绑定已随主界面开关移除（控制台模式面板接管）
+  // soundBtn 绑定已随顶栏按钮移除
   on(fullscreenBtn, "click", requestFullscreen);
   on(resetBtn, "click", askReset);
   on(document, "fullscreenchange", handleFullscreenChange);
@@ -4304,6 +4352,21 @@ button:focus {
       window.lottery.saveSettings({ muted: muteCheck.checked }).then(function () {}, function () {});
     }
   });
+  // ★ 转动/结束音效独立开关
+  on(byId("tickSoundCheck"), "change", function () {
+    state.tickSoundOn = byId("tickSoundCheck").checked;
+    if (typeof window.lottery !== "undefined" && window.lottery.saveSettings) {
+      window.lottery.saveSettings({ tickSound: state.tickSoundOn }).then(function () {}, function () {});
+    }
+    showToast(state.tickSoundOn ? "转动音效已开启" : "转动音效已关闭");
+  });
+  on(byId("endSoundCheck"), "change", function () {
+    state.endSoundOn = byId("endSoundCheck").checked;
+    if (typeof window.lottery !== "undefined" && window.lottery.saveSettings) {
+      window.lottery.saveSettings({ endSound: state.endSoundOn }).then(function () {}, function () {});
+    }
+    showToast(state.endSoundOn ? "结束音效已开启" : "结束音效已关闭");
+  });
   on(verifyBtn, "click", function () {
     var v = window.StarDraw.verifyLast();
     var ok = v.ok;
@@ -4358,6 +4421,19 @@ button:focus {
       }
       if (s.settings) {
         if (typeof s.settings.volume === "number" && tickEngine) { tickEngine.setVolume(s.settings.volume); }
+        // ★ 恢复音效拆分偏好
+        if (typeof s.settings.tickSound === "boolean") {
+          state.tickSoundOn = s.settings.tickSound;
+          byId("tickSoundCheck").checked = s.settings.tickSound;
+        }
+        if (typeof s.settings.endSound === "boolean") {
+          state.endSoundOn = s.settings.endSound;
+          byId("endSoundCheck").checked = s.settings.endSound;
+        }
+        if (typeof s.settings.muted === "boolean") {
+          muteCheck.checked = s.settings.muted;
+          if (tickEngine) { tickEngine.setMuted(s.settings.muted); }
+        }
       }
       // 悬挂 pending：上次抽取未确认（断电恢复），询问主持人
       if (s.pendingCount > 0) {

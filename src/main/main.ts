@@ -307,7 +307,7 @@ function registerIpc(): void {
   ipcMain.handle('settings:save', (_e, payload: unknown) => {
     if (typeof payload !== 'object' || payload === null) throw new Error('载荷必须是对象')
     const o = payload as Record<string, unknown>
-    const allowed = ['mode', 'promax', 'celebrate', 'skin', 'soundPack', 'volume', 'muted']
+    const allowed = ['mode', 'promax', 'celebrate', 'skin', 'soundPack', 'volume', 'muted', 'tickSound', 'endSound']
     const out: Record<string, unknown> = {}
     for (const k of allowed) if (k in o) out[k] = o[k]
     if (typeof out.volume !== 'undefined' && (typeof out.volume !== 'number' || out.volume < 0 || out.volume > 1)) {
