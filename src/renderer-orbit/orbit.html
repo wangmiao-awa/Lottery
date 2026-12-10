@@ -2465,7 +2465,7 @@ button:focus {
             <button class="pane-btn" id="importBtn" type="button">批量导入</button>
             <button class="pane-btn" id="csvExportBtn" type="button">导出 CSV</button>
           </div>
-          <input type="file" id="importFile" accept=".xlsx,.xls,.txt,.csv" style="display:none">
+          <input type="file" id="importFile" accept=".xlsx,.txt,.csv" style="display:none">
           <div class="people-list" id="peopleList"></div>
           <div class="pane-bar">
             <span class="pane-note" id="rosterSummary">—</span>
@@ -2610,8 +2610,7 @@ button:focus {
 <script src="../orbit/domain-bundle.js"></script>
 <!-- 音频引擎（M3）：window.LotteryAudio = { TickEngine, ... } -->
 <script src="../orbit/audio-bundle.js"></script>
-<!-- Excel 导入（xlsx UMD，构建时从 node_modules 复制） -->
-<script src="../orbit/xlsx.mini.min.js"></script>
+<!-- Excel 导入：xlsx-lite（零依赖，已打进 domain-bundle，省 245KB） -->
 <!-- 控制台逻辑层（M4）：口令门 + CSV（打包进 domain-bundle 的 LotteryDomain） -->
 <script>
 (function () {
@@ -4980,13 +4979,21 @@ button:focus {
     var reader = new FileReader();
     reader.onload = function () {
       try {
-        if (name.indexOf(".xlsx") > 0 || name.indexOf(".xls") > 0) {
-          var wb = window.XLSX.read(reader.result, { type: "array" });
-          var sheet = wb.Sheets[wb.SheetNames[0]];
-          var rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
-          var res = DOMAIN.parseNamesRows(rows);
-          importNames(res.names);
-          if (res.errors.length) { setMsg(peopleMsg, res.errors.join("\n"), "is-err"); }
+        if (name.indexOf(".xlsx") > 0) {
+          /*
+           * ★ xlsx-lite（零依赖，约 200 行）替代 245KB 的 xlsx.mini：
+           *   xlsx 本质是 zip + XML，用浏览器内置 DecompressionStream
+           *   解压，只解析我们需要的「单元格文本」。
+           */
+          DOMAIN.parseXlsx(reader.result).then(function (rows) {
+            var res = DOMAIN.parseNamesRows(rows);
+            importNames(res.names);
+            if (res.errors.length) { setMsg(peopleMsg, res.errors.join("\n"), "is-err"); }
+          }).catch(function (err) {
+            setMsg(peopleMsg, "Excel 解析失败：" + (err.message || err), "is-err");
+          });
+        } else if (name.indexOf(".xls") > 0) {
+          setMsg(peopleMsg, "不支持旧版 .xls，请在 Excel 里另存为 .xlsx", "is-err");
         } else if (name.indexOf(".txt") > 0) {
           var res2 = DOMAIN.parseNamesTxt(String(reader.result));
           importNames(res2.names);

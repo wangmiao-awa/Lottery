@@ -4,3 +4,4 @@
 export * from './index.ts'
 export * from '../app/console.ts'
 export * from '../app/people.ts'
+export { parseXlsx } from '../app/xlsx-lite.ts'
