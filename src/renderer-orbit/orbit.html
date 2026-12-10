@@ -3171,6 +3171,32 @@ button:focus {
     playTone(392, 0.16, "sine", 0.026, 0);
     playTone(587.33, 0.22, "sine", 0.02, 0.06);
   }
+  /**
+   * 巡航段离散嗒嗒声调度器。
+   *
+   * 用 setInterval 按 tickRate 触发，但每次触发内部走
+   * TickEngine.playTickNow() → Web Audio start(when) 精确时刻，
+   * 主线程抖动被 15ms 前瞻吸收（不会听到忽快忽慢）。
+   *
+   * @param hz tick 频率（= cruiseSpeed / SEGMENT，与减速起点同频）
+   */
+  var cruiseTickTimer = null;
+  function startCruiseTicks(hz) {
+    stopCruiseTicks();
+    if (!(hz > 0)) { return; }
+    var intervalMs = Math.max(8, Math.round(1000 / hz));
+    cruiseTickTimer = window.setInterval(function () {
+      if (!state.tickSoundOn || mutedNow()) { return; }
+      playTick();
+    }, intervalMs);
+  }
+  function stopCruiseTicks() {
+    if (cruiseTickTimer) {
+      window.clearInterval(cruiseTickTimer);
+      cruiseTickTimer = null;
+    }
+  }
+
   function playTick() {
     if (!state.tickSoundOn || mutedNow()) { return; }
     /*
@@ -3506,6 +3532,7 @@ button:focus {
 
   /* ---------- reset / new round ---------- */
   function resetRound(silent) {
+    stopCruiseTicks();
     if (state.spinning) {
       if (!silent) { showToast("请等待本次抽取结束"); }
       return false;
@@ -3832,19 +3859,21 @@ button:focus {
        */
       syncOrbitQueue(currentAngle);
       applySlotAlphaByAngle();
-      // ★ 张力音随减速进度上升（0 → 1）；受转动音效开关控制
-      if (tickEngine && state.tickSoundOn && !mutedNow()) {
-        tickEngine.updateTension(u);
-      }
+      // 张力音已移除（用户需求：不需要）
       changed = updateLiveNameForAngle(currentAngle);
       /*
-       * ★ tick 全程响起（用户反馈：只有快停下才出现嗒嗒声）。
-       *   原阈值 remain<1700 让前一半减速静默；现在每过一格就响，
-       *   随减速自然变稀（40ms 最小间隔防止残响叠爆）。
+       * ★ 减速 tick 与巡航同频（无缝衔接的关键）：
+       *   巡航 tick 间隔 = 1000 / (cruiseSpeed/SEGMENT) ≈ 18ms。
+       *   减速若用 48ms 限流会丢掉 2/3 的 tick，停止瞬间频率骤降
+       *   → 听感「突然变稀」而非无缝。
+       *
+       *   这里把限流阈值设为与巡航相同，保证频率连续；
+       *   减速后段 tick 自然变稀（槽位跨越间隔变长），不需要额外限流。
        */
-      var remain = session.decelMs * (1 - u);
-      if (changed && remain > 40) {
-        if (t - session.tickStamp > 48) {
+      var cruiseIntervalMs = 1000 / Math.max(1, (state.cruiseSpeed || 900) / SEGMENT);
+      var minGap = Math.max(6, Math.round(cruiseIntervalMs * 0.6));
+      if (changed) {
+        if (t - session.tickStamp > minGap) {
           session.tickStamp = t;
           playTick();
         }
@@ -3925,15 +3954,22 @@ button:focus {
     if (engine && state.tickSoundOn && !mutedNow()) {
       /*
        * ★【开始嗒嗒声频率在这里调】★
-       *   amHz = 巡航角速度/360 × 槽数 × DENSITY 系数，clamp 10–45Hz
-       *   · 系数 0.5：每秒过格次数的一半（当前 ~27Hz，密集滚动声）
-       *   · 想更稀疏 → 调小系数（0.3 ≈ 16Hz 明显的嗒…嗒…）
-       *   · 想更密集 → 调大系数（0.8 ≈ 43Hz 连续滚动）
-       *   · Math.min(45, ...) 是上限，Math.max(10, ...) 是下限
+       *
+       * 巡航用**离散嗒嗒声**（不是 AM 嗡鸣），频率取减速起点的 tick 率：
+       *   tickRate = cruiseSpeed / SEGMENT  （每秒过几个槽）
+       *
+       * 为什么这样能无缝衔接：
+       *   减速第一帧的槽角速度 = cruiseSpeed，
+       *   所以减速的 tick 率也 = cruiseSpeed / SEGMENT —— 完全同频。
+       *
+       * 调参：
+       *   · CRUISE_TICK_SCALE = 1.0 → 与减速严格同频（推荐，无缝）
+       *   · 想更稀疏 → 0.6（但停止瞬间会有频率跳变）
+       *   · 想更密集 → 1.5（同样会有跳变）
        */
-      var AM_DENSITY = 0.5;
-      var amHz = Math.max(10, Math.min(45, (state.cruiseSpeed || 900) / 360 * orbitSlots * AM_DENSITY));
-      engine.startAm(amHz);
+      var CRUISE_TICK_SCALE = 1.0;
+      var cruiseTickHz = (state.cruiseSpeed || 900) / SEGMENT * CRUISE_TICK_SCALE;
+      startCruiseTicks(cruiseTickHz);
     }
     // §k：旋转期间盘面名字乱码化，中心枢纽保持真实名
     startScramble();
@@ -4154,13 +4190,12 @@ button:focus {
     updateStartButton();
     // ★ M3 张力音：随减速进度上升（110→220Hz），停下瞬间硬切
     // ★ 巡航 AM 嗡鸣停掉（减速段改离散 tick），否则两层叠响
-    if (tickEngine) {
-      tickEngine.stopAm();
-      // ★ 张力音属于转动音效，必须受开关控制（否则关掉后仍有嗡嗡声）
-      if (state.tickSoundOn && !mutedNow()) {
-        tickEngine.startTension();
-      }
-    }
+    /*
+     * ★ 停止瞬间：巡航 tick 停下，减速 tick 由 syncOrbitQueue 换名驱动。
+     *   两者频率相同（cruiseSpeed/SEGMENT），听感无缝衔接。
+     *   张力音已按需求移除。
+     */
+    stopCruiseTicks();
     setText(sideStatus, "减速中 · 答案即将揭晓");
     setText(liveRegion, "已停止转动，正在减速三秒");
   }
@@ -4252,8 +4287,7 @@ button:focus {
     removeClass(app, "is-drawing");
     // §k：停止乱码，恢复全部真实名字（winner 高亮随 applyHighlight）
     stopScramble();
-    // ★ M3：张力音硬切（戛然而止的冲击感），结束音由 playWinSound 出
-    if (tickEngine) { tickEngine.stopTension(true); }
+    // 张力音已移除；揭晓音由 playWinSound 出
 
     addClass(labels[pointerSlot], "is-winner");
     // Keep the unique roster even in repeat mode, so switching to
@@ -5196,8 +5230,8 @@ button:focus {
     if (tickEngine) {
       if (!state.tickSoundOn) {
         tickEngine.stopAm();
-        // ★ 同时硬切张力音（嗡嗡声来源）
         tickEngine.stopTension(true);
+        stopCruiseTicks();
       } else if (state.phase === "cruising") {
         var amHz2 = Math.max(10, Math.min(45, (state.cruiseSpeed || 900) / 360 * orbitSlots * 0.5));
         tickEngine.startAm(amHz2);
