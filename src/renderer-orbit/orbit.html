@@ -4806,6 +4806,8 @@ button:focus {
   var updateProgressText = byId("updateProgressText");
   var updateOpenInboxBtn = byId("updateOpenInboxBtn");
   var pendingUpdateManifest = null;
+  /** 完整的检查结果（含 rawManifestBase64 / signature） */
+  var pendingUpdate = null;
 
   var gate = (typeof DOMAIN.createGate === "function") ? DOMAIN.createGate(Date.now()) : null;
   var sessionUnlocked = false;
@@ -5464,6 +5466,7 @@ button:focus {
     setText(updateLine2, "");
     updateActions.style.display = "none";
     pendingUpdateManifest = null;
+    pendingUpdate = null;
 
     window.lottery.checkUpdate().then(function (r) {
       updateCheckBtn.disabled = false;
@@ -5480,7 +5483,12 @@ button:focus {
         setText(updateLine2, "无需更新");
         return;
       }
-      pendingUpdateManifest = r.manifest;
+      /*
+       * ★ 保存完整结果（manifest + 原始字节 + 签名）。
+       *   下载时必须一并交给主进程 —— 启动器验签依赖原始字节与 .sig，
+       *   缺一则拒绝安装（实测踩到「验签失败：缺少 manifest 或签名文件」）。
+       */
+      pendingUpdate = r;
       setUpdateMsg("发现新版本 " + r.latest, "is-ok");
       setText(updateLine1, "发现新版本 " + r.latest + "（当前 " + r.current + "）");
       var sizeMb = r.manifest && r.manifest.package
@@ -5504,7 +5512,11 @@ button:focus {
     updateProgressFill.style.width = "0%";
     setText(updateProgressText, "0%");
 
-    window.lottery.downloadUpdate(pendingUpdateManifest).then(function (r) {
+    window.lottery.downloadUpdate({
+      manifest: pendingUpdate ? pendingUpdate.manifest : pendingUpdateManifest,
+      rawManifestBase64: pendingUpdate ? pendingUpdate.rawManifestBase64 : null,
+      signature: pendingUpdate ? pendingUpdate.signature : null,
+    }).then(function (r) {
       updateDownloadBtn.disabled = false;
       updateLaterBtn.disabled = false;
       updateProgressFill.style.width = "100%";
@@ -5515,6 +5527,7 @@ button:focus {
       updateActions.style.display = "none";
       showToast("更新包已下载 · 重启应用生效");
       pendingUpdateManifest = null;
+      pendingUpdate = null;
     }, function (e) {
       updateDownloadBtn.disabled = false;
       updateLaterBtn.disabled = false;
@@ -5527,6 +5540,7 @@ button:focus {
     updateActions.style.display = "none";
     setUpdateMsg("已忽略本次更新", "");
     pendingUpdateManifest = null;
+    pendingUpdate = null;
   });
 
   on(updateOpenInboxBtn, "click", function () {

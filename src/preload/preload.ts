@@ -97,9 +97,18 @@ const api = {
     error: string | null
   }> => ipcRenderer.invoke('update:check'),
 
-  /** 下载更新包到 updates/inbox/（下次启动由启动器安装） */
-  downloadUpdate: (manifest: unknown): Promise<{ path: string; needsRestart: boolean }> =>
-    ipcRenderer.invoke('update:download', manifest),
+  /**
+   * 下载更新包到 updates/inbox/（下次启动由启动器安装）。
+   *
+   * 必须一并传入 checkUpdate 返回的 rawManifestBase64 与 signature ——
+   * 启动器用它们验签，缺一则拒绝安装（实测踩到）。
+   */
+  downloadUpdate: (payload: {
+    manifest: unknown
+    rawManifestBase64: string | null
+    signature: string | null
+  }): Promise<{ path: string; needsRestart: boolean }> =>
+    ipcRenderer.invoke('update:download', payload),
 
   /** 打开 updates/inbox 目录（离线更新：手动放包） */
   openUpdateInbox: (): Promise<{ path: string }> => ipcRenderer.invoke('update:openInbox'),

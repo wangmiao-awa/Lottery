@@ -55,6 +55,16 @@ export interface UpdateCheckResult {
   latest: string
   /** 远程清单（available 时存在） */
   manifest: UpdateManifest | null
+  /**
+   * manifest.json 的**原始字节**（base64）。
+   *
+   * ⚠️ 必须原样保存，不能重新序列化 —— 签名覆盖的是原始字节，
+   *    JSON.stringify 后空白/键序变化会导致启动器验签失败（实测踩到：
+   *    下载后启动器报「验签失败：缺少 manifest 或签名文件」）。
+   */
+  rawManifestBase64: string | null
+  /** manifest.json.sig 的内容（base64 DER） */
+  signature: string | null
   /** 失败原因（网络/验签/格式） */
   error: string | null
 }
@@ -160,6 +170,8 @@ export async function checkUpdate(
     current: currentVersion,
     latest: currentVersion,
     manifest: null,
+    rawManifestBase64: null,
+    signature: null,
     error: null,
   }
 
@@ -199,6 +211,8 @@ export async function checkUpdate(
       current: currentVersion,
       latest: manifest.version,
       manifest: cmp > 0 ? manifest : null,
+      rawManifestBase64: cmp > 0 ? manifestBytes.toString('base64') : null,
+      signature: cmp > 0 ? sigText.trim() : null,
       error: null,
     }
   } catch (e) {
@@ -216,6 +230,14 @@ export async function checkUpdate(
 export async function downloadUpdate(
   manifest: UpdateManifest,
   inboxDir: string,
+  /**
+   * 原始 manifest 字节（base64）与签名。
+   *
+   * ⚠️ 必须原样写入，不能 JSON.stringify 重排 ——
+   *    签名覆盖原始字节，重排后启动器验签必失败（实测踩到）。
+   */
+  rawManifestBase64?: string | null,
+  signature?: string | null,
   onProgress?: (received: number, total: number) => void,
 ): Promise<{ ok: boolean; path?: string; error?: string }> {
   try {
@@ -254,10 +276,24 @@ export async function downloadUpdate(
     const target = join(inboxDir, `Lottery-${manifest.version}-full.zip`)
     writeFileSync(target, buf)
 
-    // 同时落一份 manifest + sig，让启动器能验签
-    const manifestPath = join(inboxDir, 'manifest.json')
-    if (!existsSync(manifestPath)) {
-      writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
+    /*
+     * ★ 落盘 manifest + sig（启动器验签必需）。
+     *
+     *   实测踩到的 bug：只写了 manifest.json 没写 .sig，
+     *   启动器报「验签失败：缺少 manifest 或签名文件」并拒绝安装 ——
+     *   整个 OTA 链路在最后一步断掉。
+     *
+     *   且必须写**原始字节**：签名覆盖的是下载到的原始内容，
+     *   用 JSON.stringify 重新序列化会改变空白/键序，导致验签失败。
+     */
+    if (rawManifestBase64) {
+      writeFileSync(
+        join(inboxDir, 'manifest.json'),
+        Buffer.from(rawManifestBase64, 'base64'),
+      )
+    }
+    if (signature) {
+      writeFileSync(join(inboxDir, 'manifest.json.sig'), signature, 'utf8')
     }
 
     return { ok: true, path: target }

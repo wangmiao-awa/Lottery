@@ -404,18 +404,29 @@ function registerIpc(): void {
    * 下载更新包 → 验签+校验 sha256 → 放进 updates/inbox/。
    * 换版由启动器在下次启动时完成（应用不碰 app/）。
    */
-  ipcMain.handle('update:download', async (_e, manifest: unknown) => {
-    if (typeof manifest !== 'object' || manifest === null) {
-      throw new Error('manifest 必须是对象')
+  ipcMain.handle('update:download', async (_e, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) {
+      throw new Error('载荷必须是对象')
     }
-    const m = manifest as { version?: unknown; package?: unknown }
-    if (typeof m.version !== 'string') throw new Error('manifest.version 缺失')
-    if (typeof m.package !== 'object' || m.package === null) {
+    const o = payload as {
+      manifest?: unknown
+      rawManifestBase64?: unknown
+      signature?: unknown
+    }
+    if (typeof o.manifest !== 'object' || o.manifest === null) {
+      throw new Error('manifest 缺失')
+    }
+    const mm = o.manifest as { version?: unknown; package?: unknown }
+    if (typeof mm.version !== 'string') throw new Error('manifest.version 缺失')
+    if (typeof mm.package !== 'object' || mm.package === null) {
       throw new Error('manifest.package 缺失')
     }
+    // ★ 必须把原始 manifest 字节与签名一并传入 —— 启动器验签依赖它们
     const result = await downloadUpdate(
-      manifest as Parameters<typeof downloadUpdate>[0],
+      o.manifest as Parameters<typeof downloadUpdate>[0],
       p.inboxDir,
+      typeof o.rawManifestBase64 === 'string' ? o.rawManifestBase64 : null,
+      typeof o.signature === 'string' ? o.signature : null,
     )
     if (!result.ok) throw new Error(result.error ?? '下载失败')
     return { path: result.path, needsRestart: true }

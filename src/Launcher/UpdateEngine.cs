@@ -16,8 +16,13 @@ namespace Lottery.Launcher;
 internal sealed class UpdateEngine
 {
     private readonly LauncherPaths _paths;
+    private readonly RuntimeManager _runtime;
 
-    public UpdateEngine(LauncherPaths paths) => _paths = paths;
+    public UpdateEngine(LauncherPaths paths)
+    {
+        _paths = paths;
+        _runtime = new RuntimeManager(paths);
+    }
 
     // ─────────────────────────────────────────────────────
     // 离线包：updates/inbox/*.zip → app/&lt;ver&gt;/
@@ -211,7 +216,19 @@ internal sealed class UpdateEngine
     /// </summary>
     public (int ExitCode, bool Healthy) LaunchApp(LauncherState state, int healthSeconds = 10)
     {
-        var appDir = Path.Combine(_paths.AppDir, state.Active);
+        /*
+         * ★ 装配版本目录（共享运行时方案）：
+         *   OTA 包只含应用代码（0.26 MB），运行时是 app/runtime/ 共享的一份。
+         *   直接启动 app/<ver>/ 会报「找不到可执行文件」（实测踩到）。
+         *   这里先装配出「运行时 + 该版本应用代码」的完整目录。
+         */
+        var appDir = _runtime.PrepareVersion(state.Active);
+        if (appDir is null)
+        {
+            Log($"装配版本失败: {state.Active}");
+            return (-1, false);
+        }
+
         var exe = FindAppExecutable(appDir);
         if (exe is null)
         {
