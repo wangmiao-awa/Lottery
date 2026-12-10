@@ -1347,6 +1347,89 @@ button:focus {
   background: rgba(218, 181, 107, 0.6);
   vertical-align: middle;
 }
+/* ---------- 更新面板 ---------- */
+.update-status {
+  margin: 10px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(234, 203, 139, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.update-line {
+  color: rgba(240, 231, 214, 0.85);
+  font-size: 12px;
+  line-height: 19px;
+}
+.update-line.update-sub {
+  margin-top: 4px;
+  color: rgba(219, 213, 200, 0.5);
+  font-size: 10.5px;
+  line-height: 16px;
+}
+.progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+.progress-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #d9b878, #f4d79a);
+  transition: width 0.2s ease-out;
+}
+
+/* ---------- 侧边栏记录操作（原控制台记录页） ---------- */
+.side-record-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.side-mini-btn {
+  flex: none;
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid rgba(234, 203, 139, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(240, 228, 204, 0.82);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+.side-mini-btn:hover {
+  border-color: rgba(241, 207, 139, 0.45);
+  background: rgba(241, 207, 139, 0.1);
+  color: #f3e3bd;
+}
+.side-mini-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.side-record-count {
+  margin-left: auto;
+  color: rgba(219, 213, 200, 0.4);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+.side-record-msg {
+  min-height: 14px;
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 14px;
+  color: rgba(219, 213, 200, 0.55);
+}
+.side-record-msg.is-ok { color: #7fd6b0; }
+.side-record-msg.is-err { color: #f07178; }
+
 /* ---------- M4 统计条（数据外露） ---------- */
 .stats-row {
   display: flex;
@@ -2401,6 +2484,14 @@ button:focus {
         </div>
       </div>
 
+      <!-- ★ 记录操作（原在控制台「记录」页）：验证 / 导出 -->
+      <div class="side-record-actions">
+        <button class="side-mini-btn" id="verifyBtnSide" type="button" title="验证最近一次抽取的随机性证明">验证</button>
+        <button class="side-mini-btn" id="exportRecBtnSide" type="button" title="导出本轮全部记录为 CSV">导出</button>
+        <span class="side-record-count" id="recordCountSide">0 条</span>
+      </div>
+      <div class="side-record-msg" id="recordMsgSide"></div>
+
       <div class="side-rule"></div>
 
       <!-- 「本轮不重复」开关已移除：与控制台模式面板重复，
@@ -2455,7 +2546,7 @@ button:focus {
           <button class="tab" data-tab="mode" type="button">模式</button>
           <button class="tab" data-tab="audio" type="button">音效</button>
           <button class="tab" data-tab="appearance" type="button">大小</button>
-          <button class="tab" data-tab="records" type="button">记录</button>
+          <button class="tab" data-tab="update" type="button">更新</button>
         </nav>
 
         <section class="pane is-on" data-pane="people">
@@ -2571,16 +2662,38 @@ button:focus {
           <div class="pane-bar"><span class="pane-note" id="wheelScaleHint">调整立即生效</span></div>
         </section>
 
-        <section class="pane" data-pane="records">
+        <section class="pane" data-pane="update">
           <div class="pane-bar">
-            <span class="pane-note" id="recordCount">0 条</span>
+            <span class="pane-note" id="updateCurrent">当前版本 —</span>
             <span class="pane-spacer"></span>
-            <button class="pane-btn" id="verifyBtn" type="button">验证最近一次</button>
-            <button class="pane-btn" id="exportRecBtn" type="button">导出记录</button>
+            <button class="pane-btn" id="updateCheckBtn" type="button">检查更新</button>
           </div>
-          <div class="record-view" id="recordView">（空）</div>
-          <div class="pane-msg" id="recordMsg"></div>
+          <div class="pane-msg" id="updateMsg"></div>
+
+          <div class="update-status" id="updateStatus">
+            <div class="update-line" id="updateLine1">点「检查更新」从 GitHub Releases 获取最新版本</div>
+            <div class="update-line update-sub" id="updateLine2">更新包会下载到 updates/inbox/，下次启动自动安装</div>
+          </div>
+
+          <div class="pane-bar" id="updateActions" style="display:none">
+            <button class="pane-btn gold" id="updateDownloadBtn" type="button">下载并安装</button>
+            <button class="pane-btn" id="updateLaterBtn" type="button">稍后</button>
+          </div>
+
+          <div class="progress-wrap" id="updateProgressWrap" style="display:none">
+            <div class="progress-bar"><div class="progress-fill" id="updateProgressFill"></div></div>
+            <span class="pane-note" id="updateProgressText">0%</span>
+          </div>
+
+          <div class="side-rule" style="margin:14px 0"></div>
+
+          <p class="pane-note">离线更新：把 <code>Lottery-full.zip</code> 放进 updates/inbox/ 目录，重启应用即可。</p>
+          <div class="pane-bar">
+            <button class="pane-btn" id="updateOpenInboxBtn" type="button">打开 updates/inbox</button>
+          </div>
         </section>
+
+        <!-- 记录模块已移到主界面侧边栏（验证 / 导出 / 记录列表） -->
       </div>
     </div>
   </div>
@@ -4661,9 +4774,26 @@ button:focus {
   var volValue = byId("volValue");
   var muteCheck = byId("muteCheck");
   var audioState = byId("audioState");
-  var recordCount = byId("recordCount");
-  var recordView = byId("recordView");
-  var recordMsg = byId("recordMsg");
+  // 记录模块已移到主界面侧边栏（控制台的 recordView/recordCount/recordMsg 已移除）
+  var recordCountSide = byId("recordCountSide");
+  var recordMsgSide = byId("recordMsgSide");
+  var verifyBtnSide = byId("verifyBtnSide");
+  var exportRecBtnSide = byId("exportRecBtnSide");
+
+  // 更新面板
+  var updateCurrent = byId("updateCurrent");
+  var updateCheckBtn = byId("updateCheckBtn");
+  var updateMsg = byId("updateMsg");
+  var updateLine1 = byId("updateLine1");
+  var updateLine2 = byId("updateLine2");
+  var updateActions = byId("updateActions");
+  var updateDownloadBtn = byId("updateDownloadBtn");
+  var updateLaterBtn = byId("updateLaterBtn");
+  var updateProgressWrap = byId("updateProgressWrap");
+  var updateProgressFill = byId("updateProgressFill");
+  var updateProgressText = byId("updateProgressText");
+  var updateOpenInboxBtn = byId("updateOpenInboxBtn");
+  var pendingUpdateManifest = null;
 
   var gate = (typeof DOMAIN.createGate === "function") ? DOMAIN.createGate(Date.now()) : null;
   var sessionUnlocked = false;
@@ -5090,19 +5220,27 @@ button:focus {
     }
   }
 
+  /** 侧边栏记录区消息（替代原控制台 recordMsg） */
+  function setSideRecordMsg(text, cls) {
+    if (!recordMsgSide) { return; }
+    setText(recordMsgSide, text || "");
+    removeClass(recordMsgSide, "is-ok");
+    removeClass(recordMsgSide, "is-err");
+    if (cls) { addClass(recordMsgSide, cls); }
+  }
+
+  /**
+   * 更新记录区（记录模块已移到主界面侧边栏）。
+   *
+   * 列表本身由 renderRecordList() 渲染（主界面 recordList）；
+   * 这里只负责计数徽标与按钮可用状态。
+   */
   function renderRecords() {
     var recs = persistedRecords;
-    setText(recordCount, recs.length + " 条");
-    if (recs.length === 0) {
-      setText(recordView, "（本轮还没有记录）");
-      return;
-    }
-    var lines = [];
-    for (var i = recs.length - 1; i >= 0; i -= 1) {
-      var r = recs[i];
-      lines.push("#" + r.order + " " + r.chosenName + "  [" + r.mode + " e" + r.epoch + "]  " + (r.seedCommit || "").slice(0, 8) + "…  id:" + r.id);
-    }
-    setText(recordView, lines.join("\n"));
+    setText(recordCountSide, recs.length + " 条");
+    var hasRec = recs.length > 0;
+    if (verifyBtnSide) { verifyBtnSide.disabled = !hasRec; }
+    if (exportRecBtnSide) { exportRecBtnSide.disabled = !hasRec; }
   }
 
   function openConsole() {
@@ -5123,6 +5261,12 @@ button:focus {
         panelsPane.style.display = "none";
         setText(gateRunCode, gate ? "1.0." + gate.runCode : "1.0.--------");
         try { gateInput.focus(); } catch (err) {}
+      }
+      // 更新面板：显示当前版本
+      if (updateCurrent && typeof window.lottery !== "undefined" && window.lottery.getInfo) {
+        window.lottery.getInfo().then(function (info) {
+          setText(updateCurrent, "当前版本 " + (info.version || "—"));
+        }, function () {});
       }
       loadCsvIntoArea();
       renderPeopleList();
@@ -5279,26 +5423,146 @@ button:focus {
   on(byId("revealAudioTest"), "click", function () {
     playWinSound();
   });
-  on(verifyBtn, "click", function () {
+  /* =========================================================
+     更新检查（只检查与下载；换版由启动器在下次启动时完成）
+     ========================================================= */
+  function setUpdateMsg(text, cls) {
+    setText(updateMsg, text || "");
+    removeClass(updateMsg, "is-ok");
+    removeClass(updateMsg, "is-err");
+    if (cls) { addClass(updateMsg, cls); }
+  }
+
+  function showUpdateProgress(show) {
+    updateProgressWrap.style.display = show ? "flex" : "none";
+  }
+
+  on(updateCheckBtn, "click", function () {
+    if (typeof window.lottery === "undefined" || !window.lottery.checkUpdate) {
+      setUpdateMsg("当前环境不支持检查更新", "is-err");
+      return;
+    }
+    updateCheckBtn.disabled = true;
+    setUpdateMsg("正在检查…", "");
+    setText(updateLine1, "正在连接 GitHub Releases…");
+    setText(updateLine2, "");
+    updateActions.style.display = "none";
+    pendingUpdateManifest = null;
+
+    window.lottery.checkUpdate().then(function (r) {
+      updateCheckBtn.disabled = false;
+      setText(updateCurrent, "当前版本 " + r.current);
+      if (r.error) {
+        setUpdateMsg(r.error, "is-err");
+        setText(updateLine1, "检查失败");
+        setText(updateLine2, "可改用离线更新：把更新包放进 updates/inbox/");
+        return;
+      }
+      if (!r.available) {
+        setUpdateMsg("已是最新版本", "is-ok");
+        setText(updateLine1, "已是最新版本 " + r.current);
+        setText(updateLine2, "无需更新");
+        return;
+      }
+      pendingUpdateManifest = r.manifest;
+      setUpdateMsg("发现新版本 " + r.latest, "is-ok");
+      setText(updateLine1, "发现新版本 " + r.latest + "（当前 " + r.current + "）");
+      var sizeMb = r.manifest && r.manifest.package
+        ? (r.manifest.package.size / 1024 / 1024).toFixed(2)
+        : "?";
+      setText(updateLine2, "更新包 " + sizeMb + " MB · 下载后重启应用生效");
+      updateActions.style.display = "flex";
+    }, function (e) {
+      updateCheckBtn.disabled = false;
+      setUpdateMsg("检查失败：" + (e.message || e), "is-err");
+    });
+  });
+
+  on(updateDownloadBtn, "click", function () {
+    if (!pendingUpdateManifest) { return; }
+    updateDownloadBtn.disabled = true;
+    updateLaterBtn.disabled = true;
+    showUpdateProgress(true);
+    setUpdateMsg("正在下载…", "");
+    setText(updateProgressFill ? "" : "");
+    updateProgressFill.style.width = "0%";
+    setText(updateProgressText, "0%");
+
+    window.lottery.downloadUpdate(pendingUpdateManifest).then(function (r) {
+      updateDownloadBtn.disabled = false;
+      updateLaterBtn.disabled = false;
+      updateProgressFill.style.width = "100%";
+      setText(updateProgressText, "100%");
+      setUpdateMsg("下载完成，重启后安装", "is-ok");
+      setText(updateLine1, "更新包已就绪");
+      setText(updateLine2, "关闭应用再重新打开，启动器会自动换版");
+      updateActions.style.display = "none";
+      showToast("更新包已下载 · 重启应用生效");
+      pendingUpdateManifest = null;
+    }, function (e) {
+      updateDownloadBtn.disabled = false;
+      updateLaterBtn.disabled = false;
+      showUpdateProgress(false);
+      setUpdateMsg("下载失败：" + (e.message || e), "is-err");
+    });
+  });
+
+  on(updateLaterBtn, "click", function () {
+    updateActions.style.display = "none";
+    setUpdateMsg("已忽略本次更新", "");
+    pendingUpdateManifest = null;
+  });
+
+  on(updateOpenInboxBtn, "click", function () {
+    if (typeof window.lottery === "undefined" || !window.lottery.openUpdateInbox) {
+      setUpdateMsg("当前环境不支持", "is-err");
+      return;
+    }
+    window.lottery.openUpdateInbox().then(function (r) {
+      setUpdateMsg("已打开：" + r.path, "is-ok");
+    }, function (e) {
+      setUpdateMsg("打开失败：" + (e.message || e), "is-err");
+    });
+  });
+
+  /*
+   * ★ 记录操作（原控制台「记录」页，已移到主界面侧边栏）：
+   *   验证 —— 六项检查，结果用 toast + 侧边栏小字提示
+   *   导出 —— CSV 走 IPC 保存对话框
+   */
+  on(verifyBtnSide, "click", function () {
+    if (persistedRecords.length === 0) {
+      setSideRecordMsg("还没有记录可验证", "is-err");
+      return;
+    }
     var v = window.StarDraw.verifyLast();
     var ok = v.ok;
-    var lines = [];
-    for (var i = 0; i < v.checks.length; i += 1) {
-      lines.push((v.checks[i].ok ? "✓ " : "✗ ") + v.checks[i].name);
+    if (ok) {
+      setSideRecordMsg("六项检查通过 · 复算 = " + v.recomputedChosenId, "is-ok");
+      showToast("验证通过：结果可复现");
+    } else {
+      var bad = [];
+      for (var i = 0; i < v.checks.length; i += 1) {
+        if (!v.checks[i].ok) { bad.push(v.checks[i].name); }
+      }
+      setSideRecordMsg("验证失败：" + (bad.join("、") || "数据损坏"), "is-err");
+      showToast("验证失败：记录被篡改或数据损坏");
     }
-    lines.push(ok ? "→ 复算 = " + v.recomputedChosenId + "（与记录一致）" : "→ 验证失败！");
-    setText(recordView, lines.join("\n"));
-    setMsg(recordMsg, ok ? "六项检查全部通过，结果可复现" : "验证失败：记录被篡改或数据损坏", ok ? "is-ok" : "is-err");
   });
-  on(exportRecBtn, "click", function () {
+  on(exportRecBtnSide, "click", function () {
+    if (persistedRecords.length === 0) {
+      setSideRecordMsg("还没有记录可导出", "is-err");
+      return;
+    }
     var csv = DOMAIN.recordsToCsv(persistedRecords);
     if (typeof window.lottery !== "undefined" && window.lottery.exportFile) {
       window.lottery.exportFile("draws.csv", csv).then(function (r) {
-        setMsg(recordMsg, "已导出到 " + r.path, "is-ok");
-      }, function (e) { setMsg(recordMsg, "导出失败：" + e.message, "is-err"); });
+        if (r && r.canceled) { setSideRecordMsg("已取消导出", ""); return; }
+        setSideRecordMsg("已导出 " + persistedRecords.length + " 条", "is-ok");
+        showToast("记录已导出");
+      }, function (e) { setSideRecordMsg("导出失败：" + e.message, "is-err"); });
     } else {
-      setText(recordView, csv);
-      setMsg(recordMsg, "浏览器环境：CSV 已显示在上方，可复制保存", "is-ok");
+      setSideRecordMsg("当前环境不支持导出", "is-err");
     }
   });
   // 标签页切换

@@ -86,6 +86,23 @@ const api = {
   /** 文本导出（CSV / 记录 JSON）到 data/export/ */
   exportFile: (name: string, content: string): Promise<{ ok: boolean; path: string }> =>
     ipcRenderer.invoke('file:export', { name, content }),
+
+  // ── 更新（只检查与下载，换版由启动器做）──
+  /** 检查更新：拉清单 + 验签 + 比对版本 */
+  checkUpdate: (): Promise<{
+    available: boolean
+    current: string
+    latest: string
+    manifest: unknown | null
+    error: string | null
+  }> => ipcRenderer.invoke('update:check'),
+
+  /** 下载更新包到 updates/inbox/（下次启动由启动器安装） */
+  downloadUpdate: (manifest: unknown): Promise<{ path: string; needsRestart: boolean }> =>
+    ipcRenderer.invoke('update:download', manifest),
+
+  /** 打开 updates/inbox 目录（离线更新：手动放包） */
+  openUpdateInbox: (): Promise<{ path: string }> => ipcRenderer.invoke('update:openInbox'),
 }
 
 contextBridge.exposeInMainWorld('lottery', api)

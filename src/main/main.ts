@@ -10,11 +10,22 @@
  * 主进程保持「薄」——所有业务逻辑在 renderer 的 domain/app 层。
  */
 
-import { app, BrowserWindow, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, ipcMain, net, screen } from 'electron'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { buildPaths, resolveRoot, type Paths } from '../app/paths.ts'
+import { checkUpdate, downloadUpdate, setFetchImpl } from '../app/updater.ts'
+
+/**
+ * 更新包验签公钥（ECDSA P-256 SPKI PEM）。
+ * 与 src/Launcher/Keys.cs 中的是同一把 —— 两处必须保持一致，
+ * 否则应用验过的包启动器会拒绝（或反之）。
+ */
+const UPDATE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzUQqqKikWkPt73X6cb8Hq2jcu3qO
+Wz4HPVzXCZ8f4ANmi8ycyqXKH+9gfp4D9QXDwprbmHrHTYTh91kKT2cylA==
+-----END PUBLIC KEY-----`
 import {
   cleanupTempFiles,
   readLauncherState,
@@ -122,6 +133,13 @@ if (process.env.LOTTERY_DISABLE_GPU === '1') {
 }
 
 app.whenReady().then(() => {
+  /*
+   * ★ 注入 Electron 的 net.fetch 给更新模块。
+   *   主进程全局 fetch 在部分网络环境失败（fetch failed），
+   *   而 net.fetch 走 Chromium 网络栈，遵守系统代理设置，更可靠。
+   */
+  setFetchImpl((url, init) => net.fetch(url, init as never))
+
   paths = initializeRoot()
 
   // 清理上次被强杀留下的临时文件
@@ -370,6 +388,45 @@ function registerIpc(): void {
     const { value } = readJsonSafe(path)
     if (!value) throw new Error(`记录不存在: ${id}`)
     return value
+  })
+
+  /**
+   * 检查更新：拉远程 manifest → 验签 → 比对版本。
+   * 只读操作，不下载任何包。
+   */
+  ipcMain.handle('update:check', async () => {
+    const current = readPackageVersion()
+    const result = await checkUpdate(current, UPDATE_PUBLIC_KEY)
+    return result
+  })
+
+  /**
+   * 下载更新包 → 验签+校验 sha256 → 放进 updates/inbox/。
+   * 换版由启动器在下次启动时完成（应用不碰 app/）。
+   */
+  ipcMain.handle('update:download', async (_e, manifest: unknown) => {
+    if (typeof manifest !== 'object' || manifest === null) {
+      throw new Error('manifest 必须是对象')
+    }
+    const m = manifest as { version?: unknown; package?: unknown }
+    if (typeof m.version !== 'string') throw new Error('manifest.version 缺失')
+    if (typeof m.package !== 'object' || m.package === null) {
+      throw new Error('manifest.package 缺失')
+    }
+    const result = await downloadUpdate(
+      manifest as Parameters<typeof downloadUpdate>[0],
+      p.inboxDir,
+    )
+    if (!result.ok) throw new Error(result.error ?? '下载失败')
+    return { path: result.path, needsRestart: true }
+  })
+
+  /** 打开 updates/inbox 目录（离线更新用：用户手动放包） */
+  ipcMain.handle('update:openInbox', async () => {
+    mkdirSync(p.inboxDir, { recursive: true })
+    const { shell } = await import('electron')
+    await shell.openPath(p.inboxDir)
+    return { path: p.inboxDir }
   })
 
   /** pending 处置：主持人确认「上次未确认的抽取是否计入」 */
