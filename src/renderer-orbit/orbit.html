@@ -1347,6 +1347,16 @@ button:focus {
   background: rgba(218, 181, 107, 0.6);
   vertical-align: middle;
 }
+/* ---------- 版本标记 ---------- */
+.side-version {
+  margin-top: 6px;
+  text-align: center;
+  color: rgba(219, 213, 200, 0.28);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- 更新面板 ---------- */
 .update-status {
   margin: 10px 0 12px;
@@ -2503,6 +2513,8 @@ button:focus {
         <span class="start-arrow" aria-hidden="true">›</span>
       </button>
       <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 模式与权重在控制台调整</p>
+      <!-- ★ 版本标记（OTA 验证用：升级后这里会变） -->
+      <div class="side-version" id="sideVersion">v1.0.1</div>
       <div class="side-foot"><span class="fair-dot"></span><span id="fairness">全员等概率 · 可验证</span><span class="fair-dot"></span></div>
     </aside>
 
@@ -5263,9 +5275,13 @@ button:focus {
         try { gateInput.focus(); } catch (err) {}
       }
       // 更新面板：显示当前版本
-      if (updateCurrent && typeof window.lottery !== "undefined" && window.lottery.getInfo) {
+      if (typeof window.lottery !== "undefined" && window.lottery.getInfo) {
         window.lottery.getInfo().then(function (info) {
-          setText(updateCurrent, "当前版本 " + (info.version || "—"));
+          var v = info.version || "—";
+          if (updateCurrent) { setText(updateCurrent, "当前版本 " + v); }
+          // ★ 侧边栏版本标记（OTA 升级后这里会变，便于肉眼确认）
+          var sv = byId("sideVersion");
+          if (sv) { setText(sv, "v" + v); }
         }, function () {});
       }
       loadCsvIntoArea();
