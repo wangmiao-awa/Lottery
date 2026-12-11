@@ -3994,7 +3994,15 @@ button:focus {
        *   这里把限流阈值设为与巡航相同，保证频率连续；
        *   减速后段 tick 自然变稀（槽位跨越间隔变长），不需要额外限流。
        */
-      var cruiseIntervalMs = 1000 / Math.max(1, (state.cruiseSpeed || 900) / SEGMENT);
+      /*
+       * ★ 用 session.speed（本次抽取的真实巡航角速度），
+       *   不能用 state.cruiseSpeed —— 该字段从未定义，
+       *   旧代码 (state.cruiseSpeed || 900) 恒取兜底 900，
+       *   而 session.speed 是 randomBetween(900, 1120)：
+       *   实测 1120°/s 时巡航 tick 应为 68.4Hz，兜底值只给 55.0Hz（偏差 -19.6%），
+       *   停止瞬间频率突增 —— 正是「无缝衔接」要消除的现象。
+       */
+      var cruiseIntervalMs = 1000 / Math.max(1, session.speed / SEGMENT);
       var minGap = Math.max(6, Math.round(cruiseIntervalMs * 0.6));
       if (changed) {
         if (t - session.tickStamp > minGap) {
@@ -4092,7 +4100,12 @@ button:focus {
        *   · 想更密集 → 1.5（同样会有跳变）
        */
       var CRUISE_TICK_SCALE = 1.0;
-      var cruiseTickHz = (state.cruiseSpeed || 900) / SEGMENT * CRUISE_TICK_SCALE;
+      /*
+       * ★ 取 state.spinSession.speed（本抽刚创建的真实速度）。
+       *   旧代码读 state.cruiseSpeed —— 该字段从未定义，
+       *   恒走兜底 900，与真实 900–1120°/s 脱钩（详见 animateWheel 注释）。
+       */
+      var cruiseTickHz = state.spinSession.speed / SEGMENT * CRUISE_TICK_SCALE;
       startCruiseTicks(cruiseTickHz);
     }
     // §k：旋转期间盘面名字乱码化，中心枢纽保持真实名
@@ -5395,15 +5408,23 @@ button:focus {
      * ★ 实测踩过：开关只挡了离散 tick，巡航段的 AM 嗡鸣层
      *   仍在响（「关闭转动与揭晓还是有一个音效」的根因）。
      *   关闭时立即停 AM；开启时若正在巡航则重建。
+     *
+     * ★ 判据修正：原用 state.phase === "cruising" ——
+     *   该字段从未定义，条件恒为 false，导致「关闭后再开启」时
+     *   巡航嗒嗒声不会重建（要等下一抽才恢复）。
+     *   现用已定义的真实字段：state.spinning && !state.slowing。
+     *
+     * ★ 重建目标也修正：当前巡航实现是 startCruiseTicks（离散定时器），
+     *   不是 AM 嗡鸣层。原代码在此调 startAm 会叠出另一层声音，
+     *   故改为按真实速度重启 startCruiseTicks。
      */
     if (tickEngine) {
       if (!state.tickSoundOn) {
         tickEngine.stopAm();
         tickEngine.stopTension(true);
         stopCruiseTicks();
-      } else if (state.phase === "cruising") {
-        var amHz2 = Math.max(10, Math.min(45, (state.cruiseSpeed || 900) / 360 * orbitSlots * 0.5));
-        tickEngine.startAm(amHz2);
+      } else if (state.spinning && !state.slowing && state.spinSession) {
+        startCruiseTicks(state.spinSession.speed / SEGMENT);
       }
     }
     if (typeof window.lottery !== "undefined" && window.lottery.saveSettings) {
