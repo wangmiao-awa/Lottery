@@ -53,6 +53,9 @@ if (existsSync(assetsDir)) {
 console.log('── 3/3 orbit.html 写入渲染入口 ──')
 mkdirSync(rendererDir, { recursive: true })
 copyFileSync('src/renderer-orbit/orbit.html', join(rendererDir, 'index.html'))
+for (const asset of ['terminal.css', 'terminal-motion.js']) {
+  copyFileSync(join('src/renderer-orbit', asset), join(rendererDir, asset))
+}
 
 const size = statSync(join(rendererDir, 'index.html')).size
 console.log(`  index.html ${(size / 1024).toFixed(1)} KB`)

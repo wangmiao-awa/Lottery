@@ -11,9 +11,7 @@
    星轨点名 / STAR ORBIT —— 皮肤「starorbit」
    单文件、离线可用、无外部依赖
 
-   皮肤化约定：本文件全部样式即 data-skin="starorbit" 的
-   皮肤层。app 根元素带 data-skin 属性；M5 引入第二套皮肤时，
-   新皮肤文件以 [data-skin="xxx"] 前缀覆盖本文件选择器即可。
+   星轨是默认皮肤。其他皮肤使用 app 根元素的 data-skin 限定样式。
    ========================================================= */
 html, body {
   width: 100%;
@@ -688,6 +686,22 @@ button:focus {
 .wheel-zone.is-spinning .pointer {
   -webkit-animation: pointerJitter 0.12s linear infinite;
   animation: pointerJitter 0.12s linear infinite;
+}
+.wheel-zone.is-paused .pointer { animation: none; }
+.wheel-edge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wheel-edge::before {
+  content: "";
+  position: absolute;
+  top: 3%;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 9%;
+  background: linear-gradient(#fff0bf, #efbe5566);
+  box-shadow: 0 0 9px #ffc966;
 }
 .wheel-zone.is-spinning .top-beam {
   opacity: 0.74;
@@ -2394,6 +2408,106 @@ button:focus {
   82% { opacity: 0; transform: translate(170px, 78px) rotate(24deg); }
   100% { opacity: 0; }
 }
+.terminal-title { display: none; }
+.skin-select {
+  width: 100%;
+  min-height: 36px;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border: 1px solid #8e744a;
+  border-radius: 8px;
+  color: #f0e7d6;
+  background: #101923;
+  color-scheme: dark;
+  font: inherit;
+}
+.skin-select:focus-visible { outline: 2px solid #f0cd86; outline-offset: 2px; }
+.celebration {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: clamp(16px, 4vmin, 48px);
+  border: 0;
+  overflow: auto;
+  color: #fff2bb;
+  background: #a32218;
+  isolation: isolate;
+}
+.celebration::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 50% 45%, #a72d19 0%, transparent 50%),
+    repeating-conic-gradient(from -10deg at 50% 52%, #ffbe4b26 0deg 5deg, transparent 6deg 15deg),
+    radial-gradient(ellipse at 50% 52%, #d95b24, #a32218 58%, #631013 100%);
+}
+.celebration-frame {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: clamp(14px, 4vmin, 48px);
+  border: 1px solid #f4b54c;
+  outline: 1px solid #ffe9a38c;
+  outline-offset: -7px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 6% 8%, #ffe9a3 0 2px, transparent 3px),
+    radial-gradient(circle at 94% 8%, #ffe9a3 0 2px, transparent 3px),
+    radial-gradient(circle at 6% 92%, #ffe9a3 0 2px, transparent 3px),
+    radial-gradient(circle at 94% 92%, #ffe9a3 0 2px, transparent 3px);
+}
+.celebration-content { position: relative; z-index: 1; width: min(100%, 74rem); }
+.celebration .confetti-layer { z-index: 0; }
+.celebration[open] .celebration-content { animation: celebration-reveal 360ms ease-out both; }
+.celebration-title {
+  display: inline-block;
+  margin: 0;
+  padding: .05em .28em .1em .48em;
+  color: #71160f;
+  background: linear-gradient(105deg, #e7a23d, #fff0ab 50%, #e7a23d);
+  box-shadow: 0 4px 0 #4c150d88;
+  font: 700 clamp(30px, 8vmin, 80px)/1.15 "KaiTi", "STKaiti", "Microsoft YaHei", serif;
+  letter-spacing: .2em;
+}
+.celebration-name {
+  margin: .19em 0 .12em;
+  font-size: clamp(38px, 13vmin, 144px);
+  font-weight: 800;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  text-shadow: 2px 4px 0 #641013, 0 0 28px #ffcb594d;
+}
+.celebration-name.is-long { font-size: clamp(28px, 8vmin, 88px); }
+.celebration-meta { margin: .65em 0; font-size: clamp(15px, 2.7vmin, 27px); }
+.celebration-proof {
+  margin: 1em 0;
+  color: #ffe6a3;
+  font-size: clamp(12px, 1.9vmin, 17px);
+  overflow-wrap: anywhere;
+}
+.celebration-close {
+  min-height: 44px;
+  margin-top: clamp(6px, 2vmin, 24px);
+  padding: 7px 24px;
+  border: 1px solid #ffe9a3;
+  border-radius: 4px;
+  background: #681813;
+  color: #fff2bb;
+  font-size: 16px;
+  cursor: pointer;
+}
+.celebration-close:hover { background: #841e16; }
+.celebration-close:focus-visible { outline: 2px solid #fff2bb; outline-offset: 4px; }
+@keyframes celebration-reveal {
+  from { opacity: 0; transform: translateY(12px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .bg-star,
   .meteor,
@@ -2401,15 +2515,16 @@ button:focus {
   .orbit-ring,
   .hub-halo,
   .record-empty .empty-star,
-  .start-btn::before {
+  .start-btn::before,
+  .celebration[open] .celebration-content {
     -webkit-animation: none !important;
     animation: none !important;
   }
 }
 </style>
+<link rel="stylesheet" href="./terminal.css">
 </head>
 <body>
-<!-- data-skin：皮肤命名空间。starorbit = 星轨点名演出层（当前唯一皮肤，M5 可扩展） -->
 <div class="app" id="app" data-skin="starorbit">
   <div class="sky" aria-hidden="true">
     <div class="nebula nebula-a"></div>
@@ -2421,7 +2536,7 @@ button:focus {
   </div>
 
   <header class="topbar">
-    <!-- 左上角品牌介绍区按需求移除；顶栏只保留操作按钮 -->
+    <h1 class="terminal-title">抽奖观测终端</h1>
     <div class="actions">
       <button class="ctrl" id="consoleBtn" type="button" title="控制台（需动态口令）">
         <span class="ctrl-icon" aria-hidden="true">⚙</span><span class="ctrl-label">控制台</span>
@@ -2449,6 +2564,7 @@ button:focus {
         <div class="wheel" id="wheel">
           <div class="wheel-art" id="wheelArt" aria-hidden="true"></div>
           <div class="name-ring" id="nameRing" aria-hidden="true"></div>
+          <div class="wheel-edge" id="wheelEdge" aria-hidden="true" hidden></div>
         </div>
         <div class="hub-wrap" id="hubWrap">
           <div class="hub-halo" aria-hidden="true"></div>
@@ -2557,7 +2673,7 @@ button:focus {
           <button class="tab" data-tab="weights" type="button">权重</button>
           <button class="tab" data-tab="mode" type="button">模式</button>
           <button class="tab" data-tab="audio" type="button">音效</button>
-          <button class="tab" data-tab="appearance" type="button">大小</button>
+          <button class="tab" data-tab="appearance" type="button">外观</button>
           <button class="tab" data-tab="update" type="button">更新</button>
         </nav>
 
@@ -2665,6 +2781,20 @@ button:focus {
         </section>
 
         <section class="pane" data-pane="appearance">
+          <div class="mode-opt">
+            <label class="mode-opt-label" for="skinSelect">界面皮肤</label>
+            <select class="skin-select" id="skinSelect">
+              <option value="starorbit">星轨点名</option>
+              <option value="terminal">观测终端</option>
+            </select>
+          </div>
+          <div class="mode-opt">
+            <label class="mode-opt-label"><input type="checkbox" id="promaxCheck"> ProMax 动效</label>
+            <span class="mode-opt-sub">等概率触发补转 1–2 格、贴边揭晓或假停后再转半圈至一圈。按 Esc 跳过</span>
+          </div>
+          <div class="mode-opt">
+            <label class="mode-opt-label"><input type="checkbox" id="celebrateCheck"> 揭晓时显示全屏喜报</label>
+          </div>
           <p class="pane-note">转盘大小：放大时名字字号同步放大（自适应窗口后再乘缩放系数）</p>
           <div class="mode-opt">
             <span class="mode-opt-label">转盘缩放</span>
@@ -2722,6 +2852,21 @@ button:focus {
     </div>
   </div>
 
+  <dialog class="celebration" id="celebration" aria-labelledby="celebrationTitle celebrationName" aria-describedby="celebrationMeta">
+    <div class="confetti-layer" id="celebrationConfetti" aria-hidden="true"></div>
+    <div class="celebration-frame">
+      <div class="celebration-content">
+        <h2 class="celebration-title" id="celebrationTitle">喜报</h2>
+        <p class="celebration-name" id="celebrationName"></p>
+        <p class="celebration-meta" id="celebrationMeta"></p>
+        <p class="celebration-proof" id="celebrationProof"></p>
+        <form method="dialog">
+          <button class="celebration-close" type="submit" autofocus>返回转盘</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
   <noscript>
     <div style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:999;background:#040811;color:#f4e9d3;padding:80px 30px;text-align:center;font-size:18px;line-height:32px;">
       星轨点名需要启用 JavaScript 才能启动。<br>
@@ -2730,11 +2875,28 @@ button:focus {
   </noscript>
 </div>
 
+<section id="terminalStartup" class="terminal-boot" aria-label="观测终端启动" tabindex="-1" hidden>
+  <div class="terminal-boot-grid" aria-hidden="true"></div>
+  <div class="terminal-boot-scan" aria-hidden="true"></div>
+  <i class="terminal-boot-cut" aria-hidden="true"></i>
+  <i class="terminal-boot-cut" aria-hidden="true"></i>
+  <header class="terminal-boot-header">抽奖观测终端</header>
+  <div class="terminal-boot-core">
+    <div class="terminal-boot-frame" aria-hidden="true"><span class="terminal-boot-mark">抽</span></div>
+    <div class="terminal-boot-status" role="status">初始化</div>
+  </div>
+  <footer class="terminal-boot-progress" aria-hidden="true">
+    <span class="terminal-boot-percent">000%</span>
+    <div class="terminal-boot-track"><b class="terminal-boot-fill"></b></div>
+  </footer>
+</section>
+
 <!-- 领域层（M1）：由 scripts/build-domain.mjs 打包产出。
      window.LotteryDomain = { draw, buildPool, applyDrawMarks, verifyRecord, ... } -->
 <script src="../orbit/domain-bundle.js"></script>
 <!-- 音频引擎（M3）：window.LotteryAudio = { TickEngine, ... } -->
 <script src="../orbit/audio-bundle.js"></script>
+<script src="./terminal-motion.js"></script>
 <!-- Excel 导入：xlsx-lite（零依赖，已打进 domain-bundle，省 245KB） -->
 <!-- 控制台逻辑层（M4）：口令门 + CSV（打包进 domain-bundle 的 LotteryDomain） -->
 <script>
@@ -2804,9 +2966,8 @@ button:focus {
   var orbitSlots = 22;
   var orbitQueue = null;      // M2 队列状态 { head, slots[] }
   var orbitQueueSteps = 0;    // 已推进步数（与 floor(φ/槽角) 对齐）
-  var orbitLastSynced = -1;   // 上次重建标签的步数（避免每帧重建 DOM）
   /** 被钉住的槽（已预置 winner，不再换名）—— -1 = 无 */
-  var orbitPinSlot = -1;
+  var orbitDecoySlot = null;
   var SEGMENT = 360 / 22;
   var IDLE_ANGLE = SEGMENT / 2;
   var MAX_LABEL_FONT = 15.5;
@@ -2817,6 +2978,8 @@ button:focus {
     spinning: false,
     slowing: false,
     noRepeat: false,
+    promax: false,
+    celebrate: false,
     soundOn: true,
     audioReady: false,
     // ★ 音效拆分（最终版）：转动音效 / 揭晓音效（可上传自定义音频）
@@ -3100,7 +3263,7 @@ button:focus {
     rimGlow.appendChild(svgNode("stop", { offset: "100%", "stop-color": "#f8e4b2", "stop-opacity": "0.24" }));
     defs.appendChild(rimGlow);
     svg.appendChild(defs);
-    addCircle(499, { fill: "url(#wheelFill)" });
+    addCircle(499, { "class": "dial-fill", fill: "url(#wheelFill)" });
 
     for (i = 0; i < STUDENTS.length; i += 1) {
       var a1 = i * SEGMENT;
@@ -3118,6 +3281,7 @@ button:focus {
         + " A " + inner + " " + inner + " 0 0 0 " + p1.x.toFixed(2) + " " + p1.y.toFixed(2)
         + " Z";
       svg.appendChild(svgNode("path", {
+        "class": "dial-sector",
         d: d,
         fill: fill,
         "fill-opacity": opacity
@@ -3130,7 +3294,7 @@ button:focus {
     addCircle(420, { fill: "none", stroke: "#eac77f", "stroke-opacity": "0.07", "stroke-width": "1", "stroke-dasharray": "2 7" });
     addCircle(226, { fill: "none", stroke: "#eac77f", "stroke-opacity": "0.10", "stroke-width": "1.1" });
     addCircle(200, { fill: "none", stroke: "#6ddbd2", "stroke-opacity": "0.07", "stroke-width": "1", "stroke-dasharray": "1 6" });
-    addCircle(499, { fill: "url(#rimGlow)" });
+    addCircle(499, { "class": "dial-glow", fill: "url(#rimGlow)" });
     wheelArt.appendChild(svg);
   }
 
@@ -3181,13 +3345,15 @@ button:focus {
     if (!wheelArea || !wheelZone) { return; }
     var w = wheelArea.clientWidth || window.innerWidth;
     var h = wheelArea.clientHeight || window.innerHeight;
-    var s = Math.min(h * 0.93, w * 0.90, 880) * wheelScale;
+    var heightRatio = app.getAttribute("data-skin") === "terminal" ? 0.84 : 0.93;
+    var s = Math.min(h * heightRatio, w * 0.90, 880) * wheelScale;
     s = Math.max(220, Math.floor(s));
     state.wheelSize = s;
     wheelZone.style.width = s + "px";
     wheelZone.style.height = s + "px";
     wheelZone.style.marginLeft = (-s / 2) + "px";
     wheelZone.style.marginTop = (-s / 2) + "px";
+    wheelZone.style.setProperty("--terminal-label-width", (s * 2.45 / Math.max(1, orbitSlots)).toFixed(1) + "px");
 
     // ★ 名字字号随盘面尺寸线性缩放（放大界面同时放大文字）
     var font = Math.min(MAX_LABEL_FONT * 1.6, Math.max(MIN_LABEL_FONT, s * 0.0195));
@@ -3440,10 +3606,10 @@ button:focus {
       addClass(startBtn, "is-stop");
       setText(startStar, "■");
     } else if (state.spinning) {
-      labelText = "减速中";
+      labelText = state.lastTiming && state.lastTiming.promaxVariant ? "等待揭晓" : "减速中";
       startBtn.disabled = true;
       startBtn.setAttribute("aria-busy", "true");
-      startBtn.title = "正在减速，答案即将揭晓";
+      startBtn.title = "按 Esc 跳过动画并揭晓";
       removeClass(startBtn, "is-stop");
       setText(startStar, "✦");
     } else {
@@ -3544,6 +3710,7 @@ button:focus {
   function renderHistory(newestOrder) {
     clearChildren(recordList);
     if (state.history.length === 0) {
+      if (window.LotteryTerminalEffects) { window.LotteryTerminalEffects.useLatestRecord(null); }
       var empty = document.createElement("div");
       empty.className = "record-empty";
       empty.innerHTML = '<span class="empty-star" aria-hidden="true">✦</span>还没有抽中记录<br>按下按钮，开始第一抽';
@@ -3573,6 +3740,7 @@ button:focus {
     }
     recordList.appendChild(fragment);
     recordList.scrollTop = 0;
+    if (window.LotteryTerminalEffects) { window.LotteryTerminalEffects.useLatestRecord(recordList.firstElementChild); }
   }
   function refreshCalledMarks() {
     var i;
@@ -3598,6 +3766,8 @@ button:focus {
     }
     removeClass(wheelZone, "is-settled");
     removeClass(wheelZone, "is-slowing");
+    removeClass(wheelZone, "is-paused");
+    byId("wheelEdge").hidden = true;
   }
 
   /* ---------- toast ---------- */
@@ -3743,99 +3913,54 @@ button:focus {
     return session.speed;
   }
 
-  /*
-   * ★ 视窗环队列（M2 队列初相算法，scripts/verify-queue-phase 已验证）：
-   *   盘面槽 k 显示 orbitQueue.slots[k] 指向的名字；
-   *   每转过一槽角，跨过 SWAP_AT 的槽换新名字，head++。
-   *   求解初相让停转时指针槽恰好是 winner（结果先行，演出只追认）。
-   */
-  /**
-   * 初始化盘面队列：槽 k 显示 roster[(head+k) % N]。
-   *
-   * 这只是**初始布盘**，之后由 syncOrbitQueue 按旋转逐槽换名。
-   */
-  function initOrbitQueue(head) {
-    var arr = [];
-    for (var k = 0; k < orbitSlots; k += 1) {
-      arr.push(mod(head + k, STUDENTS.length));
-    }
-    orbitQueue = { head: mod(head, STUDENTS.length), slots: arr };
-    orbitQueueSteps = 0;
-    orbitLastSynced = -1;
+  function putOrbitName(slots, slot, index) {
+    var previousSlot = slots.indexOf(index);
+    if (previousSlot >= 0) { slots[previousSlot] = slots[slot]; }
+    slots[slot] = index;
   }
-  function slotCrossingSwap(phiFrom, phiTo) {
-    for (var k = 0; k < orbitSlots; k += 1) {
-      var a0 = mod(k * SEGMENT + phiFrom, 360);
-      var a1 = mod(k * SEGMENT + phiTo, 360);
-      if (a0 < a1) { if (a0 < SWAP_AT && a1 >= SWAP_AT) { return k; } }
-      else if (a0 > a1) { if (a0 < SWAP_AT || a1 >= SWAP_AT) { return k; } }
-      else { return k; }
-    }
-    return -1;
-  }
-  /**
-   * 传送带推进：按当前 phi 把队列推进到 targetSteps 步。
-   *
-   * ★ 唯一真相源：slots[] 存的是「盘面 22 个槽此刻显示的名字」。
-   *   减速期每帧调用，保证盘面与枢纽读同一份数据（永不打架）。
-   *
-   * @param angleDeg 轮盘绝对角（与槽位屏幕角公式一致）
-   */
-  /**
-   * 传送带推进：只把**跨过底部 180° 的槽**换新名字。
-   *
-   * ★ 这是「滚动感」的来源：盘面 22 个槽各自持有名字，
-   *   名字随 CSS 旋转在视觉上滚动；某槽转到隐藏区才换名。
-   *   （整体平移 slots 会让名字不再滚动 —— 实测踩过。）
-   *
-   * @param angleDeg 轮盘**绝对角**
-   */
-  function syncOrbitQueue(angleDeg) {
-    if (!orbitQueue) { return; }
-    var targetSteps = Math.floor(Math.abs(angleDeg) / SEGMENT);
-    if (targetSteps === orbitQueueSteps) { return; }
 
+  function prepareResultQueue(angle, winnerIndex, decoySlot, decoyIndex) {
+    var steps = Math.floor(angle / SEGMENT + 1e-9);
+    var slots = [];
+    for (var k = 0; k < orbitSlots; k += 1) {
+      slots.push(mod(steps + k, STUDENTS.length));
+    }
+    putOrbitName(slots, 0, winnerIndex);
+    if (decoySlot !== null) { putOrbitName(slots, decoySlot, decoyIndex); }
+    orbitQueue = { head: mod(steps, STUDENTS.length), slots: slots };
+    orbitQueueSteps = steps;
+    orbitDecoySlot = decoySlot;
+    for (var i = 0; i < orbitSlots; i += 1) {
+      setText(labels[i].firstChild, STUDENTS[slots[i]].name);
+    }
+  }
+
+  function syncOrbitQueue(angle) {
+    if (!orbitQueue || !orbitSlots) { return; }
+    var targetSteps = Math.floor(angle / SEGMENT + 1e-9);
+    if (targetSteps === orbitQueueSteps) { return; }
     var dir = targetSteps > orbitQueueSteps ? 1 : -1;
     while (orbitQueueSteps !== targetSteps) {
-      var from = orbitQueueSteps * SEGMENT;
-      var to = (orbitQueueSteps + dir) * SEGMENT;
-      var crossed = slotCrossingSwap(from, to);
-      // ★ 被钉住的槽（已预置 winner）不再换名
-      if (crossed === orbitPinSlot) {
-        orbitQueueSteps += dir;
-        continue;
-      }
-      if (crossed >= 0) {
-        if (dir > 0) {
-          /*
-           * 换入「不在盘面上」的下一个名字（避免重复）。
-           * 从 head 开始找第一个未被任何槽占用的索引。
-           */
-          var candidate = mod(orbitQueue.head, STUDENTS.length);
-          var guardN = 0;
-          while (guardN < STUDENTS.length) {
-            var onWheel = false;
-            for (var q = 0; q < orbitSlots; q += 1) {
-              if (q !== crossed && orbitQueue.slots[q] === candidate) { onWheel = true; break; }
-            }
-            if (!onWheel) { break; }
-            candidate = mod(candidate + 1, STUDENTS.length);
-            guardN += 1;
-          }
-          orbitQueue.slots[crossed] = candidate;
-          orbitQueue.head = mod(candidate + 1, STUDENTS.length);
-        } else {
-          orbitQueue.head = mod(orbitQueue.head - 1, STUDENTS.length);
-          orbitQueue.slots[crossed] = mod(orbitQueue.head, STUDENTS.length);
+      // Crossing 180° in the opposite direction changes the same slot.
+      var crossingStep = orbitQueueSteps + Math.max(0, dir);
+      var crossed = mod(Math.ceil(orbitSlots / 2) - crossingStep, orbitSlots);
+      if (crossed !== 0 && crossed !== orbitDecoySlot) {
+        var candidate = mod(orbitQueue.head + Math.min(0, dir), STUDENTS.length);
+        var remaining = STUDENTS.length;
+        while (remaining > 0 && orbitQueue.slots.indexOf(candidate) >= 0 && orbitQueue.slots[crossed] !== candidate) {
+          candidate = mod(candidate + dir, STUDENTS.length);
+          remaining -= 1;
         }
-        for (var k = 0; k < orbitSlots; k += 1) {
-          setText(labels[k].firstChild, STUDENTS[orbitQueue.slots[k]].name);
+        if (remaining > 0 && labels[crossed]) {
+          orbitQueue.slots[crossed] = candidate;
+          orbitQueue.head = mod(candidate + Math.max(0, dir), STUDENTS.length);
+          setText(labels[crossed].firstChild, STUDENTS[candidate].name);
         }
       }
       orbitQueueSteps += dir;
     }
-    orbitLastSynced = targetSteps;
   }
+
   /** 按屏幕角度应用槽位透明度（底部隐藏区渐隐） */
   function applySlotAlphaByAngle() {
     for (var k = 0; k < orbitSlots; k += 1) {
@@ -3849,45 +3974,6 @@ button:focus {
       }
       labels[k].style.opacity = alpha.toFixed(3);
     }
-  }
-  /** 求解初相：转 C 步后指针槽显示 winnerIndex（结果先行） */
-  /**
-   * 闭式求解初始 head（绝对角版）。
-   *
-   * @param winnerIndex 中奖者 roster 索引
-   * @param finalAngle  终态**绝对角**（decelStartAngle + decelDelta）
-   * @param stepsFromStart 从 startSteps 到 finalSteps 的步数增量
-   *
-   * 不变式：slots[k] = (head + k) % N
-   *   终态 head' = h0 + stepsFromStart
-   *   终态指针槽 ptr = mod(round(-finalAngle/SEG), slots)
-   *   要求 (head' + ptr) % N === winner
-   *   → h0 = (winner - stepsFromStart - ptr) % N
-   */
-  function solveOrbitHead(winnerIndex, finalAngle, stepsFromStart) {
-    var ptr = mod(Math.round(-finalAngle / SEGMENT), orbitSlots);
-    return mod(winnerIndex - stepsFromStart - ptr, STUDENTS.length);
-  }
-  function solveOrbitHeadLegacy(winnerIndex, steps) {
-    var head = 0;
-    var arr = [];
-    for (var k = 0; k < orbitSlots; k += 1) { arr.push(k % STUDENTS.length); }
-    var q = { head: head, slots: arr };
-    var steps0 = 0;
-    for (var s = 0; s < steps; s += 1) {
-      var cr = slotCrossingSwap(steps0 * SEGMENT, (steps0 + 1) * SEGMENT);
-      if (cr >= 0) {
-        var nx = q.slots.slice(0);
-        nx[cr] = q.head % STUDENTS.length;
-        q = { head: (q.head + 1) % STUDENTS.length, slots: nx };
-      }
-      steps0 += 1;
-    }
-    // 指针槽索引（屏幕 0° 对应的槽）
-    var phi = steps * SEGMENT;
-    var ptr = mod(-Math.round(phi / SEGMENT), orbitSlots);
-    var k0 = q.slots[ptr];
-    return mod(winnerIndex - k0, STUDENTS.length);
   }
   function updateLiveNameForAngle(angle) {
     var session = state.spinSession;
@@ -3963,45 +4049,28 @@ button:focus {
     var currentAngle;
     var changed;
     if (session.decelStartStamp !== null) {
-      var u = (t - session.decelStartStamp) / session.decelMs;
-      if (u < 0) { u = 0; }
-      if (u > 1) { u = 1; }
-      if (u >= 1) {
-        currentAngle = session.decelStartAngle + session.decelDelta;
-        state.angle = mod(currentAngle, 360);
-        applyWheelTransform();
-        finishDraw(session);
+      var frame = DOMAIN.sampleOrbitPhases(session.phases, t - session.decelStartStamp);
+      if (frame.phase !== session.phase) {
+        var paused = frame.phase === "pause" || frame.phase === "edgeHold" || frame.phase === "dashHold";
+        wheelZone.classList.toggle("is-paused", paused);
+        var edge = byId("wheelEdge");
+        edge.hidden = frame.phase !== "edgeHold";
+        if (!edge.hidden) {
+          var side = Math.sign(Math.round(frame.angle / 360) * 360 - frame.angle);
+          edge.style.transform = "rotate(" + side * SEGMENT / 2 + "deg)";
+          setText(hubName, "…");
+        }
+        session.phase = frame.phase;
+      }
+      if (frame.done) {
+        finishDraw(session, frame.angle);
         return;
       }
-      currentAngle = session.decelStartAngle
-        + session.decelDelta * (1 - Math.pow(1 - u, session.decelPower));
-      state.angle = currentAngle;
+      state.angle = frame.angle;
       applyWheelTransform();
-      /*
-       * ★ 传送带推进：传**绝对角**（换名判定依赖绝对位置，
-       *   相对角会让换名序列错位——实测跳变根因）。
-       */
-      syncOrbitQueue(currentAngle);
+      syncOrbitQueue(frame.angle);
       applySlotAlphaByAngle();
-      // 张力音已移除（用户需求：不需要）
-      changed = updateLiveNameForAngle(currentAngle);
-      /*
-       * ★ 减速 tick 与巡航同频（无缝衔接的关键）：
-       *   巡航 tick 间隔 = 1000 / (cruiseSpeed/SEGMENT) ≈ 18ms。
-       *   减速若用 48ms 限流会丢掉 2/3 的 tick，停止瞬间频率骤降
-       *   → 听感「突然变稀」而非无缝。
-       *
-       *   这里把限流阈值设为与巡航相同，保证频率连续；
-       *   减速后段 tick 自然变稀（槽位跨越间隔变长），不需要额外限流。
-       */
-      /*
-       * ★ 用 session.speed（本次抽取的真实巡航角速度），
-       *   不能用 state.cruiseSpeed —— 该字段从未定义，
-       *   旧代码 (state.cruiseSpeed || 900) 恒取兜底 900，
-       *   而 session.speed 是 randomBetween(900, 1120)：
-       *   实测 1120°/s 时巡航 tick 应为 68.4Hz，兜底值只给 55.0Hz（偏差 -19.6%），
-       *   停止瞬间频率突增 —— 正是「无缝衔接」要消除的现象。
-       */
+      changed = frame.phase !== "edgeHold" && frame.phase !== "skip" && updateLiveNameForAngle(frame.angle);
       var cruiseIntervalMs = 1000 / Math.max(1, session.speed / SEGMENT);
       var minGap = Math.max(6, Math.round(cruiseIntervalMs * 0.6));
       if (changed) {
@@ -4024,10 +4093,9 @@ button:focus {
   }
 
   function launchDraw() {
-    if (state.spinning || state.modalOpen) { return; }
+    if (state.spinning || state.modalOpen || byId("celebration").open) { return; }
 
-    // ★ 新一轮抽取：解除上一轮的槽位钉住（否则 winner 槽永远不换名）
-    orbitPinSlot = -1;
+    orbitQueue = null;
 
     // 保证“每次点击都能抽”：不重复模式抽满后自动开启新一轮。
     if (state.noRepeat) {
@@ -4049,19 +4117,16 @@ button:focus {
       startAngle: startAngle,
       accelerationMs: reduced ? 300 : 520,
       speed: reduced ? 720 : randomBetween(900, 1120),
+      reducedMotion: reduced,
+      promax: state.promax,
+      celebrate: state.celebrate,
+      phases: null,
+      phase: null,
       decelStartStamp: null,
-      decelStartAngle: 0,
-      decelMs: 3000,
-      decelDelta: 0,
-      decelPower: 3.2,
       winner: null,
-      winnerIndex: -1,
       phrase: "",
       lastLiveIndex: -1,
-      tickStamp: 0,
-      extraTurns: 0,
-      stopElapsed: 0,
-      v0: 0
+      tickStamp: 0
     };
     state.startStamp = startStamp;
     state.winner = null;
@@ -4125,7 +4190,7 @@ button:focus {
     state.animationId = raf(animateWheel);
   }
 
-  function stopDraw() {
+  function stopDraw(skipAnimation) {
     if (!state.spinning || state.slowing || !state.spinSession) { return; }
     var pool = getPool();
     if (pool.length === 0) { return; }
@@ -4142,7 +4207,7 @@ button:focus {
      *   任何人可用 verifyRecord 离线复算 chosenId。
      * 选中结果记录在 session.drawn 中，finishDraw 时持久化。
      */
-    var drawn = DOMAIN.draw(domainPeople, domainMode, domainEpoch);
+    var drawn = DOMAIN.draw(domainPeople, domainMode, domainEpoch, { promax: session.promax });
     var winnerPerson = drawn.winner;
     var chosenPos = -1;
     var i;
@@ -4155,50 +4220,27 @@ button:focus {
     var stopStamp = now();
     var elapsed = Math.max(0, stopStamp - session.startStamp);
     var currentSpeed = spinVelocityAt(session, elapsed);
-    var stopAngle = state.angle;
-    /*
-     * ★ 视窗环落点：指针停的是「槽」，槽显示的名字由队列决定。
-     *   ① 算目标槽位角（用 chosenPos 对应盘面指针位）
-     *   ② 转角规划不变（幂函数速度匹配）
-     *   ③ 用 M2 求解器反推队列初相，让停转时指针槽显示 winner
-     */
-    /*
-     * ★ 落点瞄准「指针槽 = 槽 0」（phi 归零）：
-     *   槽 k 的屏幕角 = k*SEGMENT + phi，指针在 0°。
-     *   要指针指向槽 0 → 0 + phi ≡ 0 → phi ≡ 0 (mod 360)。
-     *   之前用 chosenPos*SEGMENT（roster 索引，最大 965°）是错的，
-     *   那是「第 chosenPos 个槽」的角度，盘面根本没那么多槽。
-     */
-    var targetNorm = 0;
-    var alignment = mod(targetNorm - mod(stopAngle, 360), 360);
-    var decelMs = 3000;
-    var decelSec = decelMs / 1000;
-    var desiredPower = 3.2;
-
-    // 从当前实际角速度平滑接入 3 秒减速曲线。
-    var extraTurns = Math.max(0, Math.round((currentSpeed * decelSec / desiredPower - alignment) / 360));
-    var decelDelta = extraTurns * 360 + alignment;
-    if (decelDelta < 0.001) {
-      extraTurns = Math.max(1, extraTurns);
-      decelDelta = extraTurns * 360;
+    var stopAngle = spinAngleAt(session, elapsed);
+    var decoySlot = null;
+    var decoyIndex = null;
+    var promaxVariant = null;
+    if (skipAnimation || (session.promax && session.reducedMotion)) {
+      session.phases = DOMAIN.planOrbitSkip(stopAngle, session.reducedMotion ? 0 : 150);
+    } else if (session.promax && pool.length > 1 && orbitSlots > 1) {
+      var plan = DOMAIN.planPromaxOrbit(stopAngle, currentSpeed, orbitSlots, randomInt);
+      session.phases = plan.phases;
+      promaxVariant = plan.variant;
+      decoySlot = plan.decoySlot;
+      if (decoySlot !== null) {
+        var decoys = pool.filter(function (index) { return index !== chosenPos; });
+        decoyIndex = decoys[randomInt(decoys.length)];
+      }
+    } else {
+      session.phases = [DOMAIN.planOrbitBrake(stopAngle, currentSpeed)];
     }
-    var decelPower = currentSpeed * decelSec / decelDelta;
-    var guard = 0;
-    while (decelPower > 5.8 && guard < 12) {
-      extraTurns += 1;
-      decelDelta = extraTurns * 360 + alignment;
-      decelPower = currentSpeed * decelSec / decelDelta;
-      guard += 1;
-    }
-    if (decelPower < 1.05) { decelPower = 1.05; }
-
+    var brake = session.phases[0];
     session.decelStartStamp = stopStamp;
-    session.decelStartAngle = stopAngle;
-    session.decelMs = decelMs;
-    session.decelDelta = decelDelta;
-    session.decelPower = decelPower;
     session.winner = winner;
-    session.winnerIndex = chosenPos;
     session.drawn = drawn;          // ★ 领域层结果（record + winner）
     session.phrase = phrase;
 
@@ -4216,112 +4258,22 @@ button:focus {
         }).then(function () {}, function () {});
       } catch (err) {}
     }
-    session.extraTurns = extraTurns;
-    session.stopElapsed = elapsed;
-    session.v0 = currentSpeed;
-
     state.winner = winner;
     state.winnerIndex = chosenPos;
     state.slowing = true;
     state.lastTiming = {
-      decelMs: decelMs,
-      decelPower: decelPower,
-      extraTurns: extraTurns,
+      decelMs: session.phases.reduce(function (sum, phase) { return sum + phase.duration; }, 0),
+      promaxVariant: promaxVariant,
+      decelPower: brake.power || 0,
+      extraTurns: brake.extraTurns || 0,
       speed: session.speed,
       spinBeforeStopMs: elapsed,
       brakeStartSpeed: currentSpeed
     };
 
-    /*
-     * ★ 视窗环队列初始化（结果先行的落点保证）：
-     *   减速要走 C = floor(decelDelta / SEGMENT) 步，
-     *   求解初相让「减速结束后」指针槽显示 winner。
-     *   关键：initOrbitQueue 的初相是相对「当前 stopAngle」的——
-     *   槽位屏幕角 = k*SEGMENT + phi，phi 含已走角；
-     *   队列推进只在减速段发生（syncOrbitQueue 只在减速分支调用，
-     *   加速段的 syncOrbitQueue 调用移除后），
-     *   所以初相求解以「stopAngle 之后的步数」为准。
-     */
-    /*
-     * ★ 求解步数必须与补正推进的步数严格一致：
-     *   实测踩过：求解用 totalSteps+1、补正推到 totalSteps，
-     *   差一步让指针槽显示前一个名字（指针没指向被抽中的人）。
-     *   补正循环 while(orbitQueueSteps < totalSteps) 是强制推齐，
-     *   所以求解就用 totalSteps。
-     */
-    var totalSteps = Math.floor(session.decelDelta / SEGMENT);
-    var solvedHead = solveOrbitHead(chosenPos, totalSteps);
-    /*
-     * ★ 必须传 replaySteps！实测踩到：
-     *   initOrbitQueue(solvedHead) 单参调用时 replaySteps=undefined，
-     *   重放循环 s<undefined 永不执行 → slots 停在初始态，
-     *   指针槽显示的不是 winner（高亮位置对、名字对不上）。
-     */
-    /*
-     * ★ 视窗环初相求解（结果先行 + 传送带推进）：
-     *   目标：减速走完 C 步后，指针槽恰好显示 winner。
-     *   做法：模拟「从当前绝对角出发走 C 步」的传送带，反推初始 slots。
-     *
-     *   指针槽终态索引 = mod(round(-finalAngle/SEGMENT), orbitSlots)
-     *   要求该槽在终态显示 winner → 反推初始 slots[该槽] 应为什么，
-     *   其余槽按传送带顺序填充（跨 180° 换名的逆过程）。
-     *
-     *   简化：直接把「终态 slots」构造出来（winner 在终态指针槽，
-     *   其余按 roster 环绕），然后**逆向回滚 C 步**得到初始 slots。
-     *   这样减速期 syncOrbitQueue 正向推进 C 步后，正好回到终态。
-     */
-    /*
-     * ★ 绝对角传送带（最终方案）：
-     *   换名判定依赖 phi 的绝对位置（哪个槽跨过 180°），
-     *   所以步数必须用**绝对角步数**，不能用相对减速起点的。
-     *
-     *   finalSteps = floor(|decelStartAngle + decelDelta| / SEGMENT)
-     *   startSteps = floor(|decelStartAngle| / SEGMENT)
-     *   h0 = solveOrbitHead(winner, finalSteps) —— 使走完 finalSteps 后指针槽 = winner
-     *   初始 slots[k] = (h0+k) % N，orbitQueueSteps = startSteps
-     *   减速期从 startSteps 推进到 finalSteps，终点自然显示 winner。
-     */
-    /*
-     * ★ 布盘策略（真传送带模型）：
-     *   不做复杂相位反解 —— 先用当前 roster 顺序布盘，
-     *   由 syncOrbitQueue 随旋转自然换名。
-     *   终态只校正**指针槽一个槽**为 winner（见 finishDraw），
-     *   单槽校正在视觉上是「最后一个名字落定」，不会整盘跳变。
-     */
-    var startSteps0 = Math.floor(Math.abs(stopAngle) / SEGMENT);
-    initOrbitQueue(startSteps0 % STUDENTS.length);
-    orbitQueueSteps = startSteps0;
-
-    /*
-     * ★ 预置 winner（事前规划，零跳变的核心）：
-     *   减速会走 finalSteps - startSteps 步。指针最终指向槽 0。
-     *   槽 0 最后一次换名发生在「它转进底部隐藏区」时，
-     *   那之后它不再换名，直到转到指针位。
-     *
-     *   所以：把 winner 写进「槽 0 最后一次被换名的那个时刻」，
-     *   它就会带着 winner 转到指针位 —— 全程无可见突变。
-     *
-     *   实现：直接设 slots[0] = winner，并让换名逻辑跳过槽 0
-     *   （用 orbitPinSlot 标记）。
-     */
-    orbitQueue.slots[0] = chosenPos;
-    orbitPinSlot = 0;
-    for (var kq2 = 0; kq2 < orbitSlots; kq2 += 1) {
-      setText(labels[kq2].firstChild, STUDENTS[orbitQueue.slots[kq2]].name);
-    }
-    void solvedHead;
-    /*
-     * 相位补偿说明：solveOrbitHead 的 C 是「从减速起点算的步数」，
-     * 队列重放也必须只走减速段的步。stopAngle 的历史相位
-     * 不需要补偿——因为盘面名字此刻会被队列全量重写
-     * （下面 setText 循环），旧相位随重写消失。
-     */
-    for (var kq = 0; kq < orbitSlots; kq += 1) {
-      setText(labels[kq].firstChild, STUDENTS[orbitQueue.slots[kq]].name);
-    }
-    orbitLastSynced = -1;
-    // ★ 停止瞬间取消乱码：减速期名字应清晰可辨（用户要求）
     stopScramble();
+    prepareResultQueue(stopAngle, chosenPos, decoySlot, decoyIndex);
+    session.lastLiveIndex = -1;
     addClass(wheelZone, "is-slowing");
     setHubSlowing();
     updateStartButton();
@@ -4333,90 +4285,38 @@ button:focus {
      *   张力音已按需求移除。
      */
     stopCruiseTicks();
-    setText(sideStatus, "减速中 · 答案即将揭晓");
-    setText(liveRegion, "已停止转动，正在减速三秒");
+    setText(sideStatus, session.promax ? "即将揭晓 · 按 Esc 跳过" : "减速中 · 答案即将揭晓");
+    setText(liveRegion, "正在减速，按 Esc 可跳过动画");
   }
 
-  function finishDraw(session) {
+  function skipDraw() {
+    var session = state.spinSession;
+    if (!session || !state.spinning) { return; }
+    if (!state.slowing) {
+      stopDraw(true);
+    } else if (!session.phases || session.phases[0].name !== "skip") {
+      session.decelStartStamp = now();
+      session.phases = DOMAIN.planOrbitSkip(state.angle, session.reducedMotion ? 0 : 150);
+    }
+  }
+
+  function finishDraw(session, finalAngle) {
     var winner = session.winner;
     var phrase = session.phrase;
-    var winnerIndex = session.winnerIndex;   // roster 索引（60 人空间）
-    var drawn = session.drawn;   // ★ 领域层结果（stopDraw 中记录）
-    var finalAngle = session.decelStartAngle + session.decelDelta;
-    /*
-     * ★ 视窗环下 winner 高亮修正：
-     *   winnerIndex 是 roster 索引（60 人），labels[] 只有 22 个槽，
-     *   labels[winnerIndex] 会越界 → is-winner 永远挂不上（实测踩到）。
-     *   停转时 winner 名字显示在「指针槽」，槽号由终态角反解；
-     *   队列已补正到终点，指针槽显示的就是 winner。
-     */
-    /*
-     * ★ winner 高亮槽 = updateLiveNameForAngle 的指针槽公式。
-     *   该公式已被实证：hub 靠它恒显示 winner（三轮对账）。
-     *   注意方向：mod(round(-angle/SEGMENT), slots) ——
-     *   负号来自「转盘顺时针转，槽 i 的屏幕角 = i*SEG - phi」。
-     *   不按内容查找：slots 数组在重放路径下可能出现重复名字，
-     *   内容查找会命中非指针槽（实测 Demo-05≠Demo-09）。
-     */
+    if (state.spinSession !== session) { return; }
+    var drawn = session.drawn;
+    syncOrbitQueue(finalAngle);
     state.animationId = null;
     state.angle = mod(finalAngle, 360);
     applyWheelTransform();
-    /*
-     * ★ 指针槽必须在 state.angle 赋值**之后**计算 ——
-     *   上一版写在赋值前，读到的是旧角度（实测顺序 bug）。
-     */
-    var pointerSlot = mod(Math.round(-mod(state.angle, 360) / SEGMENT), orbitSlots); // 与终态校正同源
-    /*
-     * ★ 指数/幂曲线渐近补正（M2 实测踩过）：
-     *   逐帧推进比目标少一步，指针会停在前一个槽。
-     *   显式把队列推到精确终点，指针槽 = winner。
-     */
-    /*
-     * ★ 不再强写 winner（那会造成「停止后跳变」）：
-     *   传送带用绝对角自然推进，终点理应就是 winner。
-     *   这里只补渐近残差（最后不足一步的部分），再刷新一次盘面。
-     */
-    /*
-     * ★ 终态只校正**指针槽一个槽**（关键）：
-     *   整盘重写 → 所有名字突变（用户：「停止后立马跳到真正抽中的值」）。
-     *   单槽校正 → 视觉上只有指针下方那一个名字落定为 winner，
-     *   与「转盘停下、最后一个名字到位」的直觉一致，无跳变感。
-     */
-    /*
-     * ★ 无需事后校正：winner 已在 stopDraw 预置到槽 0，
-     *   该槽转到指针位时自然显示 winner（零跳变）。
-     *   这里只补渐近残差，不写任何名字。
-     */
-    if (orbitQueue) {
-      var finalStepsF = Math.floor(Math.abs(session.decelStartAngle + session.decelDelta) / SEGMENT);
-      while (orbitQueueSteps < finalStepsF) {
-        var crossedF = slotCrossingSwap(orbitQueueSteps * SEGMENT, (orbitQueueSteps + 1) * SEGMENT);
-        if (crossedF >= 0 && crossedF !== orbitPinSlot) {
-          var candF = mod(orbitQueue.head, STUDENTS.length);
-          var gF = 0;
-          while (gF < STUDENTS.length) {
-            var usedF = false;
-            for (var qf = 0; qf < orbitSlots; qf += 1) {
-              if (qf !== crossedF && orbitQueue.slots[qf] === candF) { usedF = true; break; }
-            }
-            if (!usedF) { break; }
-            candF = mod(candF + 1, STUDENTS.length);
-            gF += 1;
-          }
-          orbitQueue.slots[crossedF] = candF;
-          orbitQueue.head = mod(candF + 1, STUDENTS.length);
-        }
-        orbitQueueSteps += 1;
-      }
-      for (var kf2 = 0; kf2 < orbitSlots; kf2 += 1) {
-        setText(labels[kf2].firstChild, STUDENTS[orbitQueue.slots[kf2]].name);
-      }
-    }
+    applySlotAlphaByAngle();
+    var pointerSlot = mod(Math.round(-state.angle / SEGMENT), orbitSlots);
     state.spinning = false;
     state.slowing = false;
     state.spinSession = null;
     removeClass(wheelZone, "is-spinning");
     removeClass(wheelZone, "is-slowing");
+    removeClass(wheelZone, "is-paused");
     addClass(wheelZone, "is-settled");
     startBtn.disabled = false;
     if (noRepeatSwitch) { noRepeatSwitch.disabled = false; }
@@ -4487,12 +4387,29 @@ button:focus {
     addClass(resultRings, "is-on");
     window.setTimeout(function () { removeClass(resultRings, "is-on"); }, 2100);
     playWinSound();
-    spawnConfetti();
+    if (session.celebrate) {
+      showCelebration(winner.name, order, drawn.record, session.reducedMotion);
+    } else if (!session.reducedMotion) {
+      spawnConfetti();
+    }
 
     // Clean up the class a moment later, but leave the winner label marked.
     window.setTimeout(function () {
       if (!state.spinning) { updateStartButton(); }
     }, 80);
+  }
+
+  function showCelebration(name, order, record, reducedMotion) {
+    var dialog = byId("celebration");
+    var nameEl = byId("celebrationName");
+    setText(nameEl, name);
+    nameEl.className = "celebration-name" + (Array.from(name).length > 8 ? " is-long" : "");
+    setText(byId("celebrationMeta"), "第 " + order + " 抽 · " + record.eligible.length + " 人参与");
+    setText(byId("celebrationProof"), "抽奖编号 " + record.id + " · 校验 " + record.seedCommit.slice(0, 12));
+    dialog.showModal();
+    if (!reducedMotion) {
+      spawnConfetti(byId("celebrationConfetti"), nameEl, ["#ffdd7b", "#ffedba", "#f8a848", "#db532c"]);
+    }
   }
 
   function handlePrimaryAction() {
@@ -4536,18 +4453,19 @@ button:focus {
       caf(state.confettiId);
       state.confettiId = null;
     }
-    if (confettiLayer) {
-      clearChildren(confettiLayer);
-    }
+    clearChildren(confettiLayer);
+    clearChildren(byId("celebrationConfetti"));
   }
-  function spawnConfetti() {
-    if (!confettiLayer) { return; }
+  function spawnConfetti(layer, origin, colors) {
+    layer = layer || confettiLayer;
+    origin = origin || hub;
+    colors = colors || ["#f2d08a", "#e8b45f", "#6fd9ce", "#f28c6d", "#f7e8c4", "#c7a0ff"];
+    if (!layer) { return; }
     clearConfetti();
-    var layerRect = confettiLayer.getBoundingClientRect();
-    var hubRect = hub.getBoundingClientRect();
-    var ox = hubRect.left + hubRect.width / 2 - layerRect.left;
-    var oy = hubRect.top + hubRect.height * 0.46 - layerRect.top;
-    var colors = ["#f2d08a", "#e8b45f", "#6fd9ce", "#f28c6d", "#f7e8c4", "#c7a0ff"];
+    var layerRect = layer.getBoundingClientRect();
+    var originRect = origin.getBoundingClientRect();
+    var ox = originRect.left + originRect.width / 2 - layerRect.left;
+    var oy = originRect.top + originRect.height * 0.46 - layerRect.top;
     var particles = [];
     var count = 48;
     var i;
@@ -4561,7 +4479,7 @@ button:focus {
       el.style.background = colors[randomInt(colors.length)];
       el.style.borderRadius = round ? "50%" : "1px";
       el.style.opacity = "1";
-      confettiLayer.appendChild(el);
+      layer.appendChild(el);
       var angle = randomBetween(-Math.PI * 0.92, -Math.PI * 0.08);
       var velocity = randomBetween(160, 740);
       particles.push({
@@ -4612,7 +4530,7 @@ button:focus {
       if (!allDead) {
         state.confettiId = raf(stepConfetti);
       } else {
-        clearChildren(confettiLayer);
+        clearChildren(layer);
         state.confettiId = null;
       }
     }
@@ -4704,11 +4622,20 @@ button:focus {
   /* ---------- keyboard ---------- */
   function handleKeyDown(evt) {
     var key = getKey(evt);
+    if (byId("celebration").open) {
+      if (key === "Escape" && evt.repeat) { preventDefault(evt); }
+      return;
+    }
     if (state.modalOpen) {
       if (key === "Escape") {
         preventDefault(evt);
         closeModal();
       }
+      return;
+    }
+    if (key === "Escape" && state.spinning) {
+      preventDefault(evt);
+      if (!evt.repeat) { skipDraw(); }
       return;
     }
     if (key === " " || key === "Spacebar" || key === "Enter") {
@@ -4725,6 +4652,9 @@ button:focus {
   }
 
   /* ---------- modal wiring ---------- */
+  on(byId("celebration"), "close", function () {
+    if (!byId("celebration").open && byId("celebrationConfetti").firstChild) { clearConfetti(); }
+  });
   on(modalConfirm, "click", confirmModal);
   on(modalCancel, "click", closeModal);
   on(modalMask, "click", function (evt) {
@@ -5377,6 +5307,38 @@ button:focus {
   on(rosterSaveBtn, "click", applyCsv);
   on(weightSaveBtn, "click", applyWeights);
   on(modeApplyBtn, "click", applyMode);
+  var skinSelect = byId("skinSelect");
+  function applySkin(value) {
+    var skin = value === "terminal" ? "terminal" : "starorbit";
+    var changed = app.getAttribute("data-skin") !== skin;
+    app.setAttribute("data-skin", skin);
+    skinSelect.value = skin;
+    layoutWheel();
+    if (changed && window.LotteryTerminalEffects) {
+      var effects = window.LotteryTerminalEffects;
+      effects.useLatestRecord(recordList.querySelector(".record-item"));
+      effects.syncMotion();
+      if (skin === "terminal" && !state.spinning) { effects.playStartup(); }
+    }
+    return skin;
+  }
+  on(skinSelect, "change", function () {
+    var skin = applySkin(skinSelect.value);
+    if (window.lottery && window.lottery.saveSettings) {
+      window.lottery.saveSettings({ skin: skin }).catch(function () { showToast("皮肤设置保存失败"); });
+    }
+  });
+  [["promaxCheck", "promax"], ["celebrateCheck", "celebrate"]].forEach(function (option) {
+    var input = byId(option[0]);
+    var key = option[1];
+    on(input, "change", function () {
+      state[key] = input.checked;
+      if (!window.lottery || !window.lottery.saveSettings) { return; }
+      var patch = {};
+      patch[key] = input.checked;
+      window.lottery.saveSettings(patch).catch(function () { showToast("动效设置保存失败"); });
+    });
+  });
   on(byId("wheelScaleSlider"), "input", function () {
     var v = Number(byId("wheelScaleSlider").value) / 100;
     setText(byId("wheelScaleValue"), byId("wheelScaleSlider").value + "%");
@@ -5647,6 +5609,11 @@ button:focus {
         window.StarDraw.setRoster(people);
       }
       if (s.settings) {
+        applySkin(s.settings.skin);
+        state.promax = s.settings.promax === true;
+        state.celebrate = s.settings.celebrate === true;
+        byId("promaxCheck").checked = state.promax;
+        byId("celebrateCheck").checked = state.celebrate;
         if (typeof s.settings.volume === "number" && tickEngine) { tickEngine.setVolume(s.settings.volume); }
         // ★ 恢复音效拆分偏好
         if (typeof s.settings.tickSound === "boolean") {
@@ -5740,6 +5707,7 @@ button:focus {
         winner: state.winner ? { id: state.winner.id, name: state.winner.name } : null,
         lastTiming: state.lastTiming ? {
           decelMs: state.lastTiming.decelMs,
+          promaxVariant: state.lastTiming.promaxVariant,
           decelPower: state.lastTiming.decelPower,
           extraTurns: state.lastTiming.extraTurns,
           speed: state.lastTiming.speed,

@@ -331,8 +331,12 @@ function registerIpc(): void {
     if (typeof out.volume !== 'undefined' && (typeof out.volume !== 'number' || out.volume < 0 || out.volume > 1)) {
       throw new Error('volume 必须在 0–1')
     }
+    for (const key of ['promax', 'celebrate']) {
+      if (key in out && typeof out[key] !== 'boolean') throw new Error(`${key} 必须是 boolean`)
+    }
+    const { value: current } = readJsonSafe<Record<string, unknown>>(p.settingsFile)
     snapshotBeforeWrite(p.backupDir, p.settingsFile)
-    atomicWriteJson(p.settingsFile, { schema: 1, ...out })
+    atomicWriteJson(p.settingsFile, { ...current, ...out, schema: 1 })
     return { ok: true }
   })
 
