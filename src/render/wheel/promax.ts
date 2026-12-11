@@ -26,7 +26,7 @@ export function planOrbitBrake(angle: number, speed: number, target = 0): BrakeP
     extraTurns += 1
     travel += 360
   }
-  const power = Math.max(1.05, speed * seconds / travel)
+  const power = speed * seconds / travel
   return { name: 'brake', duration, from: angle, to: angle + travel, power, extraTurns }
 }
 
@@ -88,7 +88,11 @@ export function sampleOrbitPhases(phases: readonly OrbitPhase[], elapsed: number
       const t = (time - start) / phase.duration
       let progress = t * t * (3 - 2 * t)
       if (phase.name === 'brake') {
-        progress = 1 - (1 - t) ** phase.power
+        // For an early stop, preserve the incoming speed with a Hermite curve.
+        // A power curve with a small exponent would jerk or fail to stop smoothly.
+        progress = phase.power < 2
+          ? progress + phase.power * t * (1 - t) ** 2
+          : 1 - (1 - t) ** phase.power
       } else if (phase.name === 'glide') {
         // Zero velocity and acceleration at both ends of the short correction.
         progress = t ** 3 * (10 + t * (6 * t - 15))

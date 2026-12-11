@@ -305,7 +305,7 @@
     else terrainTime = undefined
   }
 
-  const canMoveTerrain = () => enabled() && !document.hidden && !reduced.matches && !coarse.matches
+  const canMoveTerrain = () => enabled() && !document.hidden && !coarse.matches
   function aimTerrain(x, y) {
     terrainTargetX = x
     terrainTargetY = y

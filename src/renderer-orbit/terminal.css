@@ -355,7 +355,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-skin="terminal"] .terminal-terrain::after { animation: none; opacity: .45; }
   [data-skin="terminal"] :is(.pointer, .hub, .hub-name, .record-empty .empty-star, .record-item) { animation: none; }
   [data-skin="terminal"] .record-item::before,
   [data-skin="terminal"] .record-item::after,

@@ -574,6 +574,7 @@ button:focus {
   -webkit-transition: opacity 0.36s ease;
   transition: opacity 0.36s ease;
 }
+.wheel-zone.is-spinning .name { transition: none; }
 .name-text {
   display: inline-block;
   padding: 3px 6px;
@@ -2631,7 +2632,7 @@ button:focus {
       </button>
       <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 模式与权重在控制台调整</p>
       <!-- ★ 版本标记（OTA 验证用：升级后这里会变） -->
-      <div class="side-version" id="sideVersion">v1.0.3</div>
+      <div class="side-version" id="sideVersion">v1.0.4</div>
       <div class="side-foot"><span class="fair-dot"></span><span id="fairness">全员等概率 · 可验证</span><span class="fair-dot"></span></div>
     </aside>
 
@@ -3907,9 +3908,8 @@ button:focus {
   }
 
   function spinVelocityAt(session, elapsedMs) {
-    if (elapsedMs <= 0) { return 1; }
     if (elapsedMs < session.accelerationMs) {
-      return Math.max(1, session.speed * elapsedMs / session.accelerationMs);
+      return session.speed * elapsedMs / session.accelerationMs;
     }
     return session.speed;
   }
@@ -3920,32 +3920,36 @@ button:focus {
     slots[slot] = index;
   }
 
-  function prepareResultQueue(angle, winnerIndex, decoySlot, decoyIndex) {
-    var steps = Math.floor(angle / SEGMENT + 1e-9);
+  function orbitStepAt(angle) {
+    return Math.floor(angle / SEGMENT - (orbitSlots % 2) / 2 + 1e-9);
+  }
+
+  function startOrbitQueue(angle) {
     var slots = [];
     for (var k = 0; k < orbitSlots; k += 1) {
-      slots.push(mod(steps + k, STUDENTS.length));
+      slots.push(k);
     }
-    putOrbitName(slots, 0, winnerIndex);
-    if (decoySlot !== null) { putOrbitName(slots, decoySlot, decoyIndex); }
-    orbitQueue = { head: mod(steps, STUDENTS.length), slots: slots };
-    orbitQueueSteps = steps;
+    orbitQueue = { head: orbitSlots % STUDENTS.length, slots: slots };
+    orbitQueueSteps = orbitStepAt(angle);
+  }
+
+  function prepareResultQueue(winnerIndex, decoySlot, decoyIndex) {
+    putOrbitName(orbitQueue.slots, 0, winnerIndex);
+    if (decoySlot !== null) { putOrbitName(orbitQueue.slots, decoySlot, decoyIndex); }
     orbitDecoySlot = decoySlot;
-    for (var i = 0; i < orbitSlots; i += 1) {
-      setText(labels[i].firstChild, STUDENTS[slots[i]].name);
-    }
   }
 
   function syncOrbitQueue(angle) {
     if (!orbitQueue || !orbitSlots) { return; }
-    var targetSteps = Math.floor(angle / SEGMENT + 1e-9);
+    var targetSteps = orbitStepAt(angle);
     if (targetSteps === orbitQueueSteps) { return; }
     var dir = targetSteps > orbitQueueSteps ? 1 : -1;
     while (orbitQueueSteps !== targetSteps) {
       // Crossing 180° in the opposite direction changes the same slot.
       var crossingStep = orbitQueueSteps + Math.max(0, dir);
-      var crossed = mod(Math.ceil(orbitSlots / 2) - crossingStep, orbitSlots);
-      if (crossed !== 0 && crossed !== orbitDecoySlot) {
+      var crossed = mod(Math.floor(orbitSlots / 2) - crossingStep, orbitSlots);
+      var preparingResult = state.slowing;
+      if (!preparingResult || (crossed !== 0 && crossed !== orbitDecoySlot)) {
         var candidate = mod(orbitQueue.head + Math.min(0, dir), STUDENTS.length);
         var remaining = STUDENTS.length;
         while (remaining > 0 && orbitQueue.slots.indexOf(candidate) >= 0 && orbitQueue.slots[crossed] !== candidate) {
@@ -3955,7 +3959,7 @@ button:focus {
         if (remaining > 0 && labels[crossed]) {
           orbitQueue.slots[crossed] = candidate;
           orbitQueue.head = mod(candidate + Math.max(0, dir), STUDENTS.length);
-          setText(labels[crossed].firstChild, STUDENTS[candidate].name);
+          if (!scrambleOn) { setText(labels[crossed].firstChild, STUDENTS[candidate].name); }
         }
       }
       orbitQueueSteps += dir;
@@ -4028,7 +4032,8 @@ button:focus {
       for (i = 0; i < labels.length; i += 1) {
         el = labels[i];
         if (hasClass(el, "is-winner")) { continue; }
-        setText(el.firstChild, scrambleText(STUDENTS[i].name));
+         var index = orbitQueue ? orbitQueue.slots[i] : i;
+         setText(el.firstChild, scrambleText(STUDENTS[index].name));
       }
     };
     refresh();
@@ -4040,17 +4045,22 @@ button:focus {
     scrambleOn = false;
     var i;
     for (i = 0; i < labels.length; i += 1) {
-      setText(labels[i].firstChild, STUDENTS[i].name);
+      var index = orbitQueue ? orbitQueue.slots[i] : i;
+      setText(labels[i].firstChild, STUDENTS[index].name);
     }
   }
 
   function animateWheel(t) {
     if (!state.spinning || !state.spinSession) { return; }
     var session = state.spinSession;
+    // Keep angular travel bounded after a delayed frame instead of catching up in one jump.
+    var frameDelta = Math.max(0, t - session.frameStamp);
+    session.frameStamp = Math.max(t, session.frameStamp);
+    session.frameElapsed += Math.min(frameDelta, 1000 / 30);
     var currentAngle;
     var changed;
-    if (session.decelStartStamp !== null) {
-      var frame = DOMAIN.sampleOrbitPhases(session.phases, t - session.decelStartStamp);
+    if (session.decelStartElapsed !== null) {
+      var frame = DOMAIN.sampleOrbitPhases(session.phases, session.frameElapsed - session.decelStartElapsed);
       if (frame.phase !== session.phase) {
         var paused = frame.phase === "pause" || frame.phase === "edgeHold" || frame.phase === "dashHold";
         wheelZone.classList.toggle("is-paused", paused);
@@ -4081,11 +4091,9 @@ button:focus {
         }
       }
     } else {
-      var elapsed = t - session.startStamp;
-      currentAngle = spinAngleAt(session, elapsed);
+      currentAngle = spinAngleAt(session, session.frameElapsed);
       state.angle = currentAngle;
       applyWheelTransform();
-      // 巡航段同步推进（orbitQueue 在 stopDraw 才初始化；此前为空自然跳过）
       syncOrbitQueue(currentAngle);
       applySlotAlphaByAngle();
       updateLiveNameForAngle(currentAngle);
@@ -4095,8 +4103,6 @@ button:focus {
 
   function launchDraw() {
     if (state.spinning || state.modalOpen || byId("celebration").open) { return; }
-
-    orbitQueue = null;
 
     // 保证“每次点击都能抽”：不重复模式抽满后自动开启新一轮。
     if (state.noRepeat) {
@@ -4115,6 +4121,8 @@ button:focus {
     var startStamp = now();
     state.spinSession = {
       startStamp: startStamp,
+      frameStamp: startStamp,
+      frameElapsed: 0,
       startAngle: startAngle,
       accelerationMs: reduced ? 300 : 520,
       speed: reduced ? 720 : randomBetween(900, 1120),
@@ -4123,7 +4131,7 @@ button:focus {
       celebrate: state.celebrate,
       phases: null,
       phase: null,
-      decelStartStamp: null,
+      decelStartElapsed: null,
       winner: null,
       phrase: "",
       lastLiveIndex: -1,
@@ -4134,6 +4142,7 @@ button:focus {
     state.winnerIndex = -1;
     state.slowing = false;
     state.lastTiming = null;
+    startOrbitQueue(startAngle);
 
     clearConfetti();
     removeClass(resultRings, "is-on");
@@ -4218,8 +4227,7 @@ button:focus {
     if (chosenPos < 0) { return; }
     var winner = STUDENTS[chosenPos];
     var phrase = RESULT_PHRASES[randomInt(RESULT_PHRASES.length)];
-    var stopStamp = now();
-    var elapsed = Math.max(0, stopStamp - session.startStamp);
+    var elapsed = session.frameElapsed;
     var currentSpeed = spinVelocityAt(session, elapsed);
     var stopAngle = spinAngleAt(session, elapsed);
     var decoySlot = null;
@@ -4240,7 +4248,7 @@ button:focus {
       session.phases = [DOMAIN.planOrbitBrake(stopAngle, currentSpeed)];
     }
     var brake = session.phases[0];
-    session.decelStartStamp = stopStamp;
+    session.decelStartElapsed = elapsed;
     session.winner = winner;
     session.drawn = drawn;          // ★ 领域层结果（record + winner）
     session.phrase = phrase;
@@ -4272,8 +4280,8 @@ button:focus {
       brakeStartSpeed: currentSpeed
     };
 
+    prepareResultQueue(chosenPos, decoySlot, decoyIndex);
     stopScramble();
-    prepareResultQueue(stopAngle, chosenPos, decoySlot, decoyIndex);
     session.lastLiveIndex = -1;
     addClass(wheelZone, "is-slowing");
     setHubSlowing();
@@ -4296,7 +4304,7 @@ button:focus {
     if (!state.slowing) {
       stopDraw(true);
     } else if (!session.phases || session.phases[0].name !== "skip") {
-      session.decelStartStamp = now();
+      session.decelStartElapsed = session.frameElapsed;
       session.phases = DOMAIN.planOrbitSkip(state.angle, session.reducedMotion ? 0 : 150);
     }
   }
