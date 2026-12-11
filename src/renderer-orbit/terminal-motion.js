@@ -1,6 +1,7 @@
 /*
  * Adapted from dsh-theme-prts at 74b7a200dfa51d53e25c803e0ee1f1750a688114:
- * src/client/startup-sequence.js, src/client/session-lifeline.js, and src/client/cursor-adapter.js.
+ * src/client/startup-sequence.js, src/client/session-lifeline.js,
+ * src/client/cursor-adapter.js and src/client/terrain-motion-adapter.js.
  * https://github.com/ash-qw/dsh-theme-prts/tree/74b7a200dfa51d53e25c803e0ee1f1750a688114
  *
  * MIT License
@@ -284,7 +285,48 @@
     Promise.allSettled(animations.map(animation => animation.finished)).then(() => removeRipple(node))
   })
 
+  const terrain = app.querySelector('.terminal-terrain')
+  let terrainFrame, terrainTime
+  let terrainTargetX = 0, terrainTargetY = 0
+  let terrainX = 0, terrainY = 0
+
+  function moveTerrain(time) {
+    terrainFrame = undefined
+    const elapsed = terrainTime === undefined ? 16 : clamp(time - terrainTime, 1, 48)
+    // PRTS terrain uses exponential settling over 260ms. Here the pointer supplies the offset.
+    const alpha = 1 - Math.exp(-elapsed / (260 / 3))
+    terrainTime = time
+    terrainX += (terrainTargetX - terrainX) * alpha
+    terrainY += (terrainTargetY - terrainY) * alpha
+    if (Math.abs(terrainTargetX - terrainX) < .08) terrainX = terrainTargetX
+    if (Math.abs(terrainTargetY - terrainY) < .08) terrainY = terrainTargetY
+    terrain.style.transform = `translate3d(${terrainX.toFixed(3)}px, ${terrainY.toFixed(3)}px, 0)`
+    if (terrainX !== terrainTargetX || terrainY !== terrainTargetY) terrainFrame = requestAnimationFrame(moveTerrain)
+    else terrainTime = undefined
+  }
+
+  const canMoveTerrain = () => enabled() && !document.hidden && !reduced.matches && !coarse.matches
+  function aimTerrain(x, y) {
+    terrainTargetX = x
+    terrainTargetY = y
+    if (terrainX !== x || terrainY !== y) terrainFrame ??= requestAnimationFrame(moveTerrain)
+  }
+  app.addEventListener('pointermove', event => {
+    if (!canMoveTerrain() || event.pointerType !== 'mouse') return
+    aimTerrain((.5 - event.clientX / innerWidth) * 40, (.5 - event.clientY / innerHeight) * 28)
+  }, { passive: true })
+  app.addEventListener('pointerleave', () => {
+    if (canMoveTerrain()) aimTerrain(0, 0)
+  })
+
   function syncMotion() {
+    terrain.hidden = !enabled()
+    if (!canMoveTerrain()) {
+      cancelAnimationFrame(terrainFrame)
+      terrainFrame = terrainTime = undefined
+      terrainX = terrainY = terrainTargetX = terrainTargetY = 0
+      terrain.style.transform = ''
+    }
     if (!enabled() || reduced.matches || document.hidden) {
       stopStartup?.()
       for (const ripple of ripples) removeRipple(ripple)
@@ -293,6 +335,6 @@
   }
   document.addEventListener('visibilitychange', syncMotion)
   reduced.addEventListener('change', syncMotion)
-  coarse.addEventListener('change', syncFlow)
+  coarse.addEventListener('change', syncMotion)
   window.LotteryTerminalEffects = { playStartup, useLatestRecord, syncMotion }
 })()

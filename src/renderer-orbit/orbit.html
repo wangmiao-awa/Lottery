@@ -2527,6 +2527,7 @@ button:focus {
 <body>
 <div class="app" id="app" data-skin="starorbit">
   <div class="sky" aria-hidden="true">
+    <div class="terminal-terrain" hidden></div>
     <div class="nebula nebula-a"></div>
     <div class="nebula nebula-b"></div>
     <div class="starfield" id="starfield"></div>
@@ -2630,7 +2631,7 @@ button:focus {
       </button>
       <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 模式与权重在控制台调整</p>
       <!-- ★ 版本标记（OTA 验证用：升级后这里会变） -->
-      <div class="side-version" id="sideVersion">v1.0.2</div>
+      <div class="side-version" id="sideVersion">v1.0.3</div>
       <div class="side-foot"><span class="fair-dot"></span><span id="fairness">全员等概率 · 可验证</span><span class="fair-dot"></span></div>
     </aside>
 
@@ -4748,7 +4749,6 @@ button:focus {
   var updateProgressFill = byId("updateProgressFill");
   var updateProgressText = byId("updateProgressText");
   var updateOpenInboxBtn = byId("updateOpenInboxBtn");
-  var pendingUpdateManifest = null;
   /** 完整的检查结果（含 rawManifestBase64 / signature） */
   var pendingUpdate = null;
 
@@ -5448,7 +5448,6 @@ button:focus {
     setText(updateLine1, "正在连接 GitHub Releases…");
     setText(updateLine2, "");
     updateActions.style.display = "none";
-    pendingUpdateManifest = null;
     pendingUpdate = null;
 
     window.lottery.checkUpdate().then(function (r) {
@@ -5486,19 +5485,18 @@ button:focus {
   });
 
   on(updateDownloadBtn, "click", function () {
-    if (!pendingUpdateManifest) { return; }
+    if (!pendingUpdate || !pendingUpdate.manifest) { return; }
     updateDownloadBtn.disabled = true;
     updateLaterBtn.disabled = true;
     showUpdateProgress(true);
     setUpdateMsg("正在下载…", "");
-    setText(updateProgressFill ? "" : "");
     updateProgressFill.style.width = "0%";
     setText(updateProgressText, "0%");
 
     window.lottery.downloadUpdate({
-      manifest: pendingUpdate ? pendingUpdate.manifest : pendingUpdateManifest,
-      rawManifestBase64: pendingUpdate ? pendingUpdate.rawManifestBase64 : null,
-      signature: pendingUpdate ? pendingUpdate.signature : null,
+      manifest: pendingUpdate.manifest,
+      rawManifestBase64: pendingUpdate.rawManifestBase64,
+      signature: pendingUpdate.signature,
     }).then(function (r) {
       updateDownloadBtn.disabled = false;
       updateLaterBtn.disabled = false;
@@ -5509,7 +5507,6 @@ button:focus {
       setText(updateLine2, "关闭应用再重新打开，启动器会自动换版");
       updateActions.style.display = "none";
       showToast("更新包已下载 · 重启应用生效");
-      pendingUpdateManifest = null;
       pendingUpdate = null;
     }, function (e) {
       updateDownloadBtn.disabled = false;
@@ -5522,7 +5519,6 @@ button:focus {
   on(updateLaterBtn, "click", function () {
     updateActions.style.display = "none";
     setUpdateMsg("已忽略本次更新", "");
-    pendingUpdateManifest = null;
     pendingUpdate = null;
   });
 

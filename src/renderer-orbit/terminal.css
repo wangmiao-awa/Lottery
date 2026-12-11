@@ -16,11 +16,30 @@
 }
 
 [data-skin="terminal"] .sky {
+  background: var(--terminal-bg);
+}
+
+[data-skin="terminal"] .terminal-terrain {
+  position: absolute;
+  inset: -36px;
   background:
     radial-gradient(circle at 48% 35%, color-mix(in srgb, var(--terminal-cyan) 7%, transparent), transparent 32%),
     linear-gradient(115deg, transparent 0 42%, color-mix(in srgb, var(--terminal-line) 18%, transparent) 42.2% 42.5%, transparent 42.7%),
     repeating-linear-gradient(0deg, transparent 0 27px, color-mix(in srgb, var(--terminal-line) 12%, transparent) 27px 28px),
     var(--terminal-bg);
+}
+
+[data-skin="terminal"] .terminal-terrain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 36% 43%, #5ccddb20, transparent 47%);
+  animation: terminal-terrain-drift 24s ease-in-out infinite alternate;
+}
+
+@keyframes terminal-terrain-drift {
+  from { opacity: .33; transform: translate3d(-2%, 0, 0); }
+  to { opacity: .8; transform: translate3d(5%, 3%, 0); }
 }
 
 [data-skin="terminal"] :is(.starfield, .nebula, .meteor, .vignette, .vertical-copy, .top-beam,
@@ -336,6 +355,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  [data-skin="terminal"] .terminal-terrain::after { animation: none; opacity: .45; }
   [data-skin="terminal"] :is(.pointer, .hub, .hub-name, .record-empty .empty-star, .record-item) { animation: none; }
   [data-skin="terminal"] .record-item::before,
   [data-skin="terminal"] .record-item::after,
