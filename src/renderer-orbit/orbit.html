@@ -1694,6 +1694,48 @@ button:focus {
 .pane-btn { height: 30px; padding: 0 12px; border: 1px solid rgba(234, 203, 139, 0.2); border-radius: 8px; background: rgba(255,255,255,0.03); color: rgba(235, 224, 203, 0.75); font-size: 11px; cursor: pointer; }
 .pane-btn:hover { color: #f6e6c5; border-color: rgba(238, 204, 136, 0.4); }
 .pane-btn.danger { border-color: rgba(241, 207, 139, 0.4); background: rgba(221, 180, 100, 0.12); color: #f6e6c5; }
+.stats-card { width: 620px; }
+.stats-scroll {
+  max-height: min(52vh, 460px);
+  overflow-y: auto;
+  border: 1px solid rgba(234, 203, 139, 0.12);
+  border-radius: 10px;
+}
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.stats-table th,
+.stats-table td {
+  padding: 7px 12px;
+  border-bottom: 1px solid rgba(234, 203, 139, 0.08);
+  text-align: left;
+}
+.stats-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #0d1a26;
+  color: rgba(231, 196, 127, 0.75);
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.stats-table td:nth-child(1),
+.stats-table td:nth-child(3),
+.stats-table td:nth-child(4) { text-align: right; }
+.stats-table th:nth-child(1),
+.stats-table th:nth-child(3),
+.stats-table th:nth-child(4) { text-align: right; }
+.stats-table tbody tr:last-child td { border-bottom: 0; }
+.stats-name { color: rgba(242, 233, 216, 0.9); }
+.stats-count { color: #f1d395; font-family: Georgia, monospace; }
+.stats-count.is-zero { color: rgba(224, 219, 205, 0.32); }
+.stats-share,
+.stats-last { color: rgba(224, 219, 205, 0.5); font-size: 11px; }
+.stats-table tr.is-off .stats-name { opacity: 0.4; text-decoration: line-through; }
 .csv-area { width: 100%; height: 180px; padding: 10px 12px; border: 1px solid rgba(234, 203, 139, 0.18); border-radius: 10px; background: rgba(0,0,0,0.25); color: #e8e2d2; font-family: Consolas, monospace; font-size: 12px; line-height: 18px; resize: vertical; outline: none; }
 .csv-area:focus { border-color: rgba(241, 207, 139, 0.45); }
 .pane-msg { min-height: 16px; margin-top: 6px; color: rgba(224, 219, 205, 0.5); font-size: 10px; line-height: 15px; white-space: pre-line; }
@@ -2543,6 +2585,9 @@ button:focus {
       <button class="ctrl" id="consoleBtn" type="button" title="控制台（需动态口令）">
         <span class="ctrl-icon" aria-hidden="true">⚙</span><span class="ctrl-label">控制台</span>
       </button>
+      <button class="ctrl" id="statsBtn" type="button" title="查看每人被抽中的次数">
+        <span class="ctrl-icon" aria-hidden="true">▤</span><span class="ctrl-label">统计</span>
+      </button>
       <button class="ctrl" id="fullscreenBtn" type="button" title="进入或退出全屏">
         <span class="ctrl-icon fs-icon" aria-hidden="true"></span><span class="ctrl-label" id="fullscreenLabel">全屏</span>
       </button>
@@ -2869,6 +2914,34 @@ button:focus {
     </div>
   </dialog>
 
+  <div class="modal-mask" id="statsMask" aria-hidden="true">
+    <div class="console-card stats-card" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+      <div class="console-head">
+        <div>
+          <div class="console-kicker">DRAW STATISTICS · 统计</div>
+          <h3 class="console-title" id="statsTitle">每人被抽中次数</h3>
+        </div>
+        <button class="console-close" id="statsClose" type="button" title="关闭统计">✕</button>
+      </div>
+      <div class="pane-bar">
+        <span class="pane-note" id="statsSummary">—</span>
+        <span class="pane-spacer"></span>
+        <button class="pane-btn" id="statsSortBtn" type="button">按次数排序</button>
+        <button class="pane-btn" id="statsCopyBtn" type="button">复制表格</button>
+        <button class="pane-btn danger" id="statsResetBtn" type="button" title="把所有累计次数清零">清零统计</button>
+      </div>
+      <div class="stats-scroll">
+        <table class="stats-table">
+          <thead>
+            <tr><th scope="col">序号</th><th scope="col">姓名</th><th scope="col">次数</th><th scope="col">占比</th><th scope="col">最近一次</th></tr>
+          </thead>
+          <tbody id="statsBody"></tbody>
+        </table>
+      </div>
+      <div class="pane-msg" id="statsMsg"></div>
+    </div>
+  </div>
+
   <noscript>
     <div style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:999;background:#040811;color:#f4e9d3;padding:80px 30px;text-align:center;font-size:18px;line-height:32px;">
       星轨点名需要启用 JavaScript 才能启动。<br>
@@ -2941,10 +3014,18 @@ button:focus {
     if (typeof epoch === "number") { domainEpoch = epoch; }
   };
 
-  // STUDENTS 视图：演出层只消费 {id,name}，与原方案数据形状一致
-  var STUDENTS = domainPeople.map(function (p, i) {
-    return { id: i + 1, name: p.name, pid: p.id };
-  });
+  /**
+   * 演出层视图：只含「在场」的人。
+   *
+   * ⚠️ 三处构建 STUDENTS 的地方都必须过滤 enabled，
+   *    否则取消勾选后该人仍留在盘面上（抽奖已排除他，盘面却还显示）。
+   */
+  function buildStudents(list) {
+    return list.filter(function (p) { return p.enabled; }).map(function (p, i) {
+      return { id: i + 1, name: p.name, pid: p.id };
+    });
+  }
+  var STUDENTS = buildStudents(domainPeople);
 
   var RESULT_PHRASES = [
     "请起立回答问题",
@@ -3513,13 +3594,20 @@ button:focus {
   }
 
   /* ---------- UI text / state ---------- */
-  function uniqueDrawnCount() {
+  /**
+   * 当前模式已抽中的人数。
+   *
+   * ⚠️ 必须按模式读领域层标记，不能用 state.drawnSet：
+   *    那个集合跨模式共享，切模式后会把别的模式的进度算进来
+   *    （表现为「抽奖已解耦，但侧栏数字和盘面高亮还串」）。
+   */
+  function modeDrawnCount() {
     var count = 0;
-    var key;
-    for (key in state.drawnSet) {
-      if (Object.prototype.hasOwnProperty.call(state.drawnSet, key)) {
-        count += 1;
-      }
+    for (var i = 0; i < domainPeople.length; i += 1) {
+      var p = domainPeople[i];
+      if (!p.enabled) { continue; }
+      if (domainMode === "window" && p.windowDrawn) { count += 1; }
+      else if (domainMode === "permanent" && p.drawnInEpoch === domainEpoch) { count += 1; }
     }
     return count;
   }
@@ -3548,14 +3636,11 @@ button:focus {
     return out;
   }
   function formatCount() {
-    if (state.noRepeat) {
-      return uniqueDrawnCount() + " / " + STUDENTS.length;
-    }
+    if (domainMode !== "single") { return modeDrawnCount() + " / " + STUDENTS.length; }
     return state.history.length + " 次";
   }
   function updateStats() {
-    var unique = uniqueDrawnCount();
-    var remaining = STUDENTS.length - unique;
+    var unique = modeDrawnCount();
     drawCount.textContent = formatCount();
     /*
      * ★ 统计数据外露（原在控制台）：在场/已抽/剩余/模式 四格
@@ -3572,9 +3657,12 @@ button:focus {
     for (var i = 0; i < domainPeople.length; i += 1) {
       if (domainPeople[i].enabled) { enabledCount += 1; }
     }
+    // 单次模式无状态：已抽按本次会话抽数显示，剩余始终等于在场人数
+    var drawnShown = domainMode === 'single' ? state.history.length : unique;
+    var remaining = domainMode === 'single' ? enabledCount : Math.max(0, enabledCount - unique);
     if (statEnabled) { setText(statEnabled, String(enabledCount)); }
-    if (statDrawn) { setText(statDrawn, String(unique)); }
-    if (statRemain) { setText(statRemain, String(Math.max(0, enabledCount - (domainMode === 'single' ? 0 : unique)))); }
+    if (statDrawn) { setText(statDrawn, String(drawnShown)); }
+    if (statRemain) { setText(statRemain, String(remaining)); }
     if (statMode) {
       var modeNames = { single: "单次", window: "窗口", permanent: "永久" };
       setText(statMode, modeNames[domainMode] || domainMode);
@@ -3598,7 +3686,13 @@ button:focus {
     }
   }
   function updateStartButton() {
-    var remaining = STUDENTS.length - uniqueDrawnCount();
+    var enabledCount = 0;
+    for (var i = 0; i < domainPeople.length; i += 1) {
+      if (domainPeople[i].enabled) { enabledCount += 1; }
+    }
+    var remaining = domainMode === "single"
+      ? enabledCount
+      : Math.max(0, enabledCount - modeDrawnCount());
     var labelText;
     if (state.spinning && !state.slowing) {
       labelText = "停止抽取";
@@ -3752,9 +3846,15 @@ button:focus {
        * drawnSet 只是演出层缓存 —— 领域标记在 mode 切换/重置时才可靠。
        */
       var p = domainPeople.filter(function (x) { return x.id === STUDENTS[i].pid; })[0];
-      // drawnInEpoch === domainEpoch 才算本轮已中（epoch 是身份不是序号）
-      var called = p && (p.windowDrawn || p.drawnInEpoch === domainEpoch);
-      if (state.noRepeat && called) {
+      // 只认当前模式的标记：窗口看 windowDrawn，永久看本轮 epoch，单次无状态
+      var called = false;
+      if (p) {
+        if (domainMode === "window") { called = p.windowDrawn; }
+        else if (domainMode === "permanent") { called = p.drawnInEpoch === domainEpoch; }
+      }
+      // 用 domainMode 判定，不要用遗留的 state.noRepeat：
+      // 它不会随控制台切换模式更新，会让高亮错误残留或缺失。
+      if (called) {
         addClass(labels[i], "is-called");
       } else {
         removeClass(labels[i], "is-called");
@@ -3836,16 +3936,17 @@ button:focus {
     state.history = [];
     state.drawnSet = {};
     /*
-     * ★ 领域层重置：新开一轮（epoch++ 并清空轮内标记）。
+     * ★ 只重置当前模式的进度（三模式互不影响）。
      *
-     * 原方案的 drawnSet 是唯一状态；现在标记活在 domainPeople 上
-     * （windowDrawn / drawnInEpoch），必须同步清掉，
-     * 否则"清空记录后仍抽不到人"。
+     * 原实现无条件 startNewEpoch + epoch++：
+     *   · 在单次模式点重置，会连带清掉窗口与永久模式的进度
+     *   · epoch 无条件递增，让永久模式的"本轮"意外翻篇
+     * 现在按 domainMode 只清对应标记；epoch 仅在永久模式重置时推进。
+     * 统计次数 totalDrawn 不动 —— 它只由统计面板的重置按钮清理。
      * 历史记录 persistedRecords 保留 —— 审计凭据不清（DESIGN.md §16.2）。
      */
-    // startNewEpoch 清空轮内标记；epoch 推进由它语义承担
-    DOMAIN.startNewEpoch(domainPeople);
-    domainEpoch += 1;
+    DOMAIN.resetModeProgress(domainPeople, domainMode);
+    if (domainMode === 'permanent') { domainEpoch += 1; }
     state.winner = null;
     state.winnerIndex = -1;
     state.lastTiming = null;
@@ -3858,7 +3959,8 @@ button:focus {
     updateStats();
     updateStartButton();
     if (!silent) {
-      showToast("本轮记录已清空，星轨重新出发");
+      var modeNames = { single: "单次", window: "窗口", permanent: "永久" };
+      showToast("已清空" + (modeNames[domainMode] || domainMode) + "模式的本轮记录");
       setText(liveRegion, "本轮记录已清空");
     }
     return true;
@@ -3952,7 +4054,13 @@ button:focus {
       if (!preparingResult || (crossed !== 0 && crossed !== orbitDecoySlot)) {
         var candidate = mod(orbitQueue.head + Math.min(0, dir), STUDENTS.length);
         var remaining = STUDENTS.length;
-        while (remaining > 0 && orbitQueue.slots.indexOf(candidate) >= 0 && orbitQueue.slots[crossed] !== candidate) {
+        /*
+         * 用 Set 判重：原实现对每个 candidate 调 slots.indexOf，
+         * 内层 O(slots) × 外层最多 STUDENTS.length 次，
+         * 300 人时单帧可达数万次比较（实测抽奖卡顿的主因之一）。
+         */
+        var taken = new Set(orbitQueue.slots);
+        while (remaining > 0 && taken.has(candidate) && orbitQueue.slots[crossed] !== candidate) {
           candidate = mod(candidate + dir, STUDENTS.length);
           remaining -= 1;
         }
@@ -3977,6 +4085,13 @@ button:focus {
       } else {
         alpha = 1;
       }
+      /*
+       * 已抽中的名字要压暗：这里把系数乘进去。
+       * ⚠️ 不能只靠 .name.is-called 的 CSS opacity —— 本函数每帧写内联
+       *    style.opacity，内联优先级高于类选择器，会把高亮整个盖掉
+       *    （实测表现：窗口/永久模式抽中了，盘面却看不出谁被抽过）。
+       */
+      if (hasClass(labels[k], "is-called")) { alpha *= 0.32; }
       labels[k].style.opacity = alpha.toFixed(3);
     }
   }
@@ -4102,7 +4217,7 @@ button:focus {
   }
 
   function launchDraw() {
-    if (state.spinning || state.modalOpen || byId("celebration").open) { return; }
+    if (state.spinning || state.modalOpen || statsOpen || byId("celebration").open) { return; }
 
     // 保证“每次点击都能抽”：不重复模式抽满后自动开启新一轮。
     if (state.noRepeat) {
@@ -4336,9 +4451,11 @@ button:focus {
     // 张力音已移除；揭晓音由 playWinSound 出
 
     addClass(labels[pointerSlot], "is-winner");
-    // Keep the unique roster even in repeat mode, so switching to
-    // "no repeat" mid-round knows who has already been drawn.
-    state.drawnSet[String(winner.id)] = true;
+    /*
+     * 不再往 state.drawnSet 写：它是跨模式共享的集合，
+     * 写入后会被误当成"当前模式已抽"，导致切模式时显示串台。
+     * 各模式的进度只认 domainPeople 上的 windowDrawn / drawnInEpoch。
+     */
 
     /*
      * ★ 领域层提交：应用标记 + 持久化 DrawRecord。
@@ -4378,6 +4495,8 @@ button:focus {
     };
     state.history.push(entry);
     refreshCalledMarks();
+    // 立即套用透明度：否则要等下一帧才看得出"已抽"的压暗
+    applySlotAlphaByAngle();
     // After refresh, the winner must stay visually strong.
     addClass(labels[pointerSlot], "is-winner");
     removeClass(hub, "is-spinning");
@@ -4385,9 +4504,8 @@ button:focus {
     renderHistory(order);
     updateStats();
     updateStartButton();
-    setText(sideStatus, state.noRepeat && uniqueDrawnCount() >= STUDENTS.length
-      ? "本轮全部抽到 · 可开启新一轮"
-      : "第 " + order + " 抽完成");
+    var allDrawn = domainMode !== "single" && modeDrawnCount() >= STUDENTS.length;
+    setText(sideStatus, allDrawn ? "本轮全部抽到 · 可开启新一轮" : "第 " + order + " 抽完成");
     setText(liveRegion, "本次抽中：" + winner.id + "号，" + winner.name + "。" + phrase + "。");
 
     // tiny winner flourish
@@ -4422,7 +4540,7 @@ button:focus {
   }
 
   function handlePrimaryAction() {
-    if (state.modalOpen) { return; }
+    if (state.modalOpen || statsOpen) { return; }
     if (state.spinning) {
       if (!state.slowing) { stopDraw(); }
       return;
@@ -4620,7 +4738,7 @@ button:focus {
     }
     openModal(
       "清空本轮记录？",
-      "清空后，本轮所有抽中记录、已抽名单和不重复状态都会重新开始。",
+      "只清空当前模式的本轮记录与已抽名单，其他模式不受影响，累计统计次数也会保留。",
       "清空记录",
       function () {
         resetRound(false);
@@ -4631,6 +4749,13 @@ button:focus {
   /* ---------- keyboard ---------- */
   function handleKeyDown(evt) {
     var key = getKey(evt);
+    if (statsOpen) {
+      if (key === "Escape") {
+        preventDefault(evt);
+        closeStats();
+      }
+      return;
+    }
     if (byId("celebration").open) {
       if (key === "Escape" && evt.repeat) { preventDefault(evt); }
       return;
@@ -4675,6 +4800,37 @@ button:focus {
   // soundBtn 绑定已随顶栏按钮移除
   on(fullscreenBtn, "click", requestFullscreen);
   on(resetBtn, "click", askReset);
+  on(byId("statsBtn"), "click", openStats);
+  on(byId("statsClose"), "click", closeStats);
+  on(byId("statsMask"), "click", function (evt) {
+    if (evt && evt.target === byId("statsMask")) { closeStats(); }
+  });
+  on(byId("statsSortBtn"), "click", function () {
+    statsByCount = !statsByCount;
+    renderStats();
+  });
+  on(byId("statsCopyBtn"), "click", copyStats);
+  on(byId("statsResetBtn"), "click", function () {
+    if (state.spinning) {
+      setText(byId("statsMsg"), "请等待本次抽取结束后再清零", "is-err");
+      byId("statsMsg").className = "pane-msg is-err";
+      return;
+    }
+    openModal(
+      "清零累计统计？",
+      "所有人被抽中的累计次数与最近抽中时间都会归零。名单、各模式的本轮进度和历史记录不受影响。",
+      "清零统计",
+      function () {
+        DOMAIN.resetDrawStats(domainPeople);
+        saveRosterQuietly();
+        renderStats();
+        updateStats();
+        setText(byId("statsMsg"), "累计统计已清零", "is-ok");
+        byId("statsMsg").className = "pane-msg is-ok";
+        showToast("累计统计已清零");
+      }
+    );
+  });
   on(document, "fullscreenchange", handleFullscreenChange);
   on(document, "webkitfullscreenchange", handleFullscreenChange);
   on(document, "mozfullscreenchange", handleFullscreenChange);
@@ -4852,7 +5008,14 @@ button:focus {
       " · 剩余 " + s.remain + " · 平均概率 " + s.avgProb.toFixed(1) + "%");
   }
 
+  /**
+   * 重绘人员列表。
+   *
+   * 必须保留滚动位置：列表是整体重建的，若不复位，
+   * 勾选/改权重后会被弹回顶部，几百人时非常难用。
+   */
   function renderPeopleList() {
+    var keepScroll = peopleList.scrollTop;
     clearChildren(peopleList);
     var kw = (peopleSearch.value || "").trim();
     var fragment = document.createDocumentFragment();
@@ -4910,12 +5073,17 @@ button:focus {
       peopleList.appendChild(empty);
     }
     renderRosterSummary();
+    peopleList.scrollTop = keepScroll;
   }
 
   function afterRosterChange() {
-    STUDENTS = domainPeople.map(function (p, i) {
-      return { id: i + 1, name: p.name, pid: p.id };
-    });
+    /*
+     * ★ 只有「在场」的人能上盘。
+     *   原实现把全部 domainPeople 都映射进 STUDENTS，
+     *   取消勾选后转盘上仍显示该人（表现为"取消勾选不生效"）。
+     */
+    STUDENTS = buildStudents(domainPeople);
+    orbitQueue = null;
     SEGMENT = 360 / Math.min(STUDENTS.length, MAX_SLOTS);
     IDLE_ANGLE = SEGMENT / 2;
     buildWheelArt();
@@ -4926,9 +5094,13 @@ button:focus {
     renderPeopleList();
     renderWeights();
     refreshModeState();
-    if (typeof window.lottery !== "undefined" && window.lottery.saveRoster) {
-      window.lottery.saveRoster(domainEpoch, domainPeople).then(function () {}, function () {});
-    }
+    saveRosterQuietly();
+  }
+
+  /** 静默保存名单（失败不打扰主持人；仅用于统计等非关键路径）。 */
+  function saveRosterQuietly() {
+    if (typeof window.lottery === "undefined" || !window.lottery.saveRoster) { return; }
+    window.lottery.saveRoster(domainEpoch, domainPeople).then(function () {}, function () {});
   }
 
   function importNames(names) {
@@ -5131,10 +5303,9 @@ button:focus {
       return { id: p.id, name: p.name, weight: p.weight, enabled: p.enabled,
         drawnInEpoch: null, windowDrawn: false, totalDrawn: 0, lastDrawnAt: null };
     });
-    STUDENTS = domainPeople.map(function (p, i) {
-      return { id: i + 1, name: p.name, pid: p.id };
-    });
-    SEGMENT = 360 / STUDENTS.length;
+    STUDENTS = buildStudents(domainPeople);
+    orbitQueue = null;
+    SEGMENT = 360 / Math.max(1, STUDENTS.length);
     IDLE_ANGLE = SEGMENT / 2;
     buildWheelArt();
     buildLabels();
@@ -5253,6 +5424,140 @@ button:focus {
     refreshModeState();
     renderRecords();
   }
+
+  /* ---------- 统计面板：每人被抽中次数 ---------- */
+  var statsByCount = false;
+  var statsOpen = false;
+
+  /** 汇总名单与本次会话记录，返回每人的抽中次数与最近时间。 */
+  function collectStats() {
+    var rows = domainPeople.map(function (person) {
+      return {
+        id: person.id,
+        name: person.name,
+        enabled: person.enabled,
+        count: person.totalDrawn || 0,
+        lastAt: person.lastDrawnAt || 0
+      };
+    });
+    var byId = {};
+    for (var i = 0; i < rows.length; i += 1) { byId[rows[i].id] = rows[i]; }
+    // 以落盘记录补齐最近时间；计数以领域层 totalDrawn 为准，避免重复累加
+    for (var r = 0; r < persistedRecords.length; r += 1) {
+      var entry = persistedRecords[r];
+      var target = byId[entry.chosenId];
+      if (target && entry.at > target.lastAt) { target.lastAt = entry.at; }
+    }
+    return rows;
+  }
+
+  function formatStatsTime(stamp) {
+    if (!stamp) { return "—"; }
+    var d = new Date(stamp);
+    return pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " +
+      pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  function renderStats() {
+    var rows = collectStats();
+    var total = 0;
+    for (var i = 0; i < rows.length; i += 1) { total += rows[i].count; }
+    rows.sort(statsByCount
+      ? function (a, b) { return b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0); }
+      : function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
+
+    var body = byId("statsBody");
+    clearChildren(body);
+    var fragment = document.createDocumentFragment();
+    for (var k = 0; k < rows.length; k += 1) {
+      var row = rows[k];
+      var tr = document.createElement("tr");
+      if (!row.enabled) { tr.className = "is-off"; }
+      var cells = [
+        String(k + 1),
+        row.name,
+        String(row.count),
+        total > 0 ? (row.count / total * 100).toFixed(1) + "%" : "—",
+        formatStatsTime(row.lastAt)
+      ];
+      for (var c = 0; c < cells.length; c += 1) {
+        var td = document.createElement("td");
+        if (c === 1) { td.className = "stats-name"; }
+        if (c === 2) { td.className = "stats-count" + (row.count === 0 ? " is-zero" : ""); }
+        if (c === 3) { td.className = "stats-share"; }
+        if (c === 4) { td.className = "stats-last"; }
+        setText(td, cells[c]);
+        tr.appendChild(td);
+      }
+      fragment.appendChild(tr);
+    }
+    body.appendChild(fragment);
+
+    var drawnKinds = 0;
+    for (var n = 0; n < rows.length; n += 1) { if (rows[n].count > 0) { drawnKinds += 1; } }
+    setText(byId("statsSummary"),
+      "共 " + rows.length + " 人 · 抽中过 " + drawnKinds + " 人 · 累计 " + total + " 次");
+    setText(byId("statsSortBtn"), statsByCount ? "按名单排序" : "按次数排序");
+  }
+
+  function copyStats() {
+    var rows = collectStats();
+    var total = 0;
+    for (var i = 0; i < rows.length; i += 1) { total += rows[i].count; }
+    var lines = ["序号,姓名,次数,占比,最近一次"];
+    rows.sort(function (a, b) { return b.count - a.count || (a.id < b.id ? -1 : 1); });
+    for (var k = 0; k < rows.length; k += 1) {
+      var row = rows[k];
+      lines.push([
+        k + 1,
+        row.name,
+        row.count,
+        total > 0 ? (row.count / total * 100).toFixed(1) + "%" : "",
+        formatStatsTime(row.lastAt)
+      ].join(","));
+    }
+    var csv = lines.join("\r\n") + "\r\n";
+    if (typeof window.lottery !== "undefined" && window.lottery.exportFile) {
+      window.lottery.exportFile("stats.csv", csv).then(function (r) {
+        setText(byId("statsMsg"), "已导出到 " + r.path, "is-ok");
+        byId("statsMsg").className = "pane-msg is-ok";
+      }, function (e) {
+        setText(byId("statsMsg"), "导出失败：" + (e.message || e), "is-err");
+        byId("statsMsg").className = "pane-msg is-err";
+      });
+      return;
+    }
+    setText(byId("statsMsg"), "当前环境不支持导出，可手动复制表格", "is-err");
+  }
+
+  function openStats() {
+    if (statsOpen) { return; }
+    statsOpen = true;
+    statsLastFocus = document.activeElement;
+    var mask = byId("statsMask");
+    mask.style.display = "block";
+    mask.setAttribute("aria-hidden", "false");
+    addClass(mask, "is-open");
+    renderStats();
+    setText(byId("statsMsg"), "");
+    window.setTimeout(function () { addClass(mask, "is-visible"); }, 20);
+    try { byId("statsClose").focus(); } catch (err) {}
+  }
+
+  function closeStats() {
+    if (!statsOpen) { return; }
+    statsOpen = false;
+    var mask = byId("statsMask");
+    removeClass(mask, "is-visible");
+    removeClass(mask, "is-open");
+    mask.setAttribute("aria-hidden", "true");
+    window.setTimeout(function () {
+      if (!statsOpen) { mask.style.display = "none"; }
+    }, 260);
+    var f = statsLastFocus;
+    if (f && f.focus) { try { f.focus(); } catch (err) {} }
+  }
+  var statsLastFocus = null;
 
   function closeConsole() {
     if (!consoleOpen) { return; }
@@ -5688,10 +5993,9 @@ button:focus {
       // 换名单 = 换一轮：演出层缓存必须同步清（旧数字 id 对新名单无意义）
       state.drawnSet = {};
       state.history = [];
-      STUDENTS = domainPeople.map(function (p, i) {
-        return { id: i + 1, name: p.name, pid: p.id };
-      });
-      SEGMENT = 360 / STUDENTS.length;
+      STUDENTS = buildStudents(domainPeople);
+      orbitQueue = null;
+      SEGMENT = 360 / Math.max(1, STUDENTS.length);
       IDLE_ANGLE = SEGMENT / 2;
       buildWheelArt();
       buildLabels();
@@ -5719,7 +6023,7 @@ button:focus {
           brakeStartSpeed: state.lastTiming.brakeStartSpeed
         } : null,
         remaining: getPool().length,
-        uniqueDrawn: uniqueDrawnCount()
+        uniqueDrawn: modeDrawnCount()
       };
     }
   };

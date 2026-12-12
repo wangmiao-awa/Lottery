@@ -99,11 +99,34 @@ export function resetWindow(people: Person[]): void {
   for (const p of people) p.windowDrawn = false
 }
 
-/** 开启新一轮：清空本轮标记。历史记录保留。 */
+/**
+ * 开启新一轮：只清空本轮（永久模式）标记。
+ *
+ * ⚠️ 不要顺手清 windowDrawn —— 三种模式各记各的进度，
+ *    永久模式开新轮不应让窗口模式的已抽名单复活。
+ */
 export function startNewEpoch(people: Person[]): void {
+  for (const p of people) p.drawnInEpoch = null
+}
+
+/**
+ * 清空指定模式的进度标记（重置只影响当前模式）。
+ *
+ * 统计次数 totalDrawn 不在清理范围内：它跨模式累计，只由统计面板单独重置。
+ */
+export function resetModeProgress(people: Person[], mode: Mode): void {
   for (const p of people) {
-    p.drawnInEpoch = null
-    p.windowDrawn = false
+    if (mode === 'window') p.windowDrawn = false
+    else if (mode === 'permanent') p.drawnInEpoch = null
+    // single 模式无状态，不碰任何标记
+  }
+}
+
+/** 清空全部累计统计次数 */
+export function resetDrawStats(people: Person[]): void {
+  for (const p of people) {
+    p.totalDrawn = 0
+    p.lastDrawnAt = null
   }
 }
 

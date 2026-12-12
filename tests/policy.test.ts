@@ -4,6 +4,8 @@ import {
   applyDrawMarks,
   buildPool,
   isEpochComplete,
+  resetDrawStats,
+  resetModeProgress,
   resetWindow,
   revertDrawMarks,
   startNewEpoch,
@@ -129,13 +131,56 @@ test('resetWindow 清空窗口标记但不碰 epoch', () => {
   assert.equal(people[1]!.drawnInEpoch, 2, '不应影响永久模式标记')
 })
 
-test('startNewEpoch 清空本轮标记', () => {
+test('startNewEpoch 只清永久模式标记，不影响窗口进度', () => {
   const people = makePeople(3)
   people[0]!.drawnInEpoch = 2
   people[1]!.windowDrawn = true
   startNewEpoch(people)
   assert.ok(people.every((p) => p.drawnInEpoch === null))
-  assert.ok(people.every((p) => !p.windowDrawn))
+  assert.equal(people[1]!.windowDrawn, true, '开新轮不应复活窗口模式的已抽名单')
+})
+
+test('resetModeProgress 只清当前模式的进度', () => {
+  const makeMarked = () => {
+    const people = makePeople(3)
+    for (const p of people) {
+      p.windowDrawn = true
+      p.drawnInEpoch = 4
+      p.totalDrawn = 7
+    }
+    return people
+  }
+
+  const windowReset = makeMarked()
+  resetModeProgress(windowReset, 'window')
+  assert.ok(windowReset.every((p) => !p.windowDrawn), '窗口标记应清空')
+  assert.ok(windowReset.every((p) => p.drawnInEpoch === 4), '永久标记必须保留')
+
+  const permanentReset = makeMarked()
+  resetModeProgress(permanentReset, 'permanent')
+  assert.ok(permanentReset.every((p) => p.drawnInEpoch === null), '永久标记应清空')
+  assert.ok(permanentReset.every((p) => p.windowDrawn), '窗口标记必须保留')
+
+  const singleReset = makeMarked()
+  resetModeProgress(singleReset, 'single')
+  assert.ok(singleReset.every((p) => p.windowDrawn && p.drawnInEpoch === 4), '单次模式无状态，不得改动任何标记')
+
+  for (const people of [windowReset, permanentReset, singleReset]) {
+    assert.ok(people.every((p) => p.totalDrawn === 7), '统计次数不参与进度重置')
+  }
+})
+
+test('resetDrawStats 只清累计统计，不动各模式进度', () => {
+  const people = makePeople(3)
+  for (const p of people) {
+    p.totalDrawn = 5
+    p.lastDrawnAt = 1234
+    p.windowDrawn = true
+    p.drawnInEpoch = 2
+  }
+  resetDrawStats(people)
+  assert.ok(people.every((p) => p.totalDrawn === 0 && p.lastDrawnAt === null))
+  assert.ok(people.every((p) => p.windowDrawn && p.drawnInEpoch === 2), '进度标记必须保留')
 })
 
 test('isEpochComplete 正确判定', () => {
