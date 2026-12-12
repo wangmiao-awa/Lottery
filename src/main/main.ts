@@ -338,14 +338,18 @@ function registerIpc(): void {
   ipcMain.handle('settings:save', (_e, payload: unknown) => {
     if (typeof payload !== 'object' || payload === null) throw new Error('载荷必须是对象')
     const o = payload as Record<string, unknown>
-    const allowed = ['mode', 'promax', 'celebrate', 'skin', 'soundPack', 'volume', 'muted', 'tickSound', 'revealSound', 'wheelScale']
+    const allowed = ['mode', 'promax', 'celebrate', 'nameDrift', 'particleIntensity', 'skin', 'soundPack', 'volume', 'muted', 'tickSound', 'revealSound', 'wheelScale']
     const out: Record<string, unknown> = {}
     for (const k of allowed) if (k in o) out[k] = o[k]
     if (typeof out.volume !== 'undefined' && (typeof out.volume !== 'number' || out.volume < 0 || out.volume > 1)) {
       throw new Error('volume 必须在 0–1')
     }
-    for (const key of ['promax', 'celebrate']) {
+    for (const key of ['promax', 'celebrate', 'nameDrift']) {
       if (key in out && typeof out[key] !== 'boolean') throw new Error(`${key} 必须是 boolean`)
+    }
+    const intensity = out.particleIntensity
+    if ('particleIntensity' in out && (typeof intensity !== 'number' || !Number.isInteger(intensity) || intensity < 0 || intensity > 200)) {
+      throw new Error('粒子强度必须是 0–200 之间的整数')
     }
     const { value: current } = readJsonSafe<Record<string, unknown>>(p.settingsFile)
     snapshotBeforeWrite(p.backupDir, p.settingsFile)

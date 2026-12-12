@@ -1,7 +1,7 @@
 /*
  * Adapted from dsh-theme-prts at 74b7a200dfa51d53e25c803e0ee1f1750a688114:
  * src/client/startup-sequence.js, src/client/session-lifeline.js,
- * src/client/cursor-adapter.js and src/client/terrain-motion-adapter.js.
+ * src/client/cursor-adapter.js.
  * https://github.com/ash-qw/dsh-theme-prts/tree/74b7a200dfa51d53e25c803e0ee1f1750a688114
  *
  * MIT License
@@ -33,7 +33,6 @@
 
   const app = document.getElementById('app')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  const coarse = matchMedia('(hover: none), (pointer: coarse)')
   const enabled = () => app.dataset.skin === 'terminal'
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
   const svgNamespace = 'http://www.w3.org/2000/svg'
@@ -134,7 +133,7 @@
   }
 
   // The upstream lifeline uses nine samples, overlapping sine flows and Catmull–Rom controls.
-  function lifelinePath(time, strength, strand) {
+  function lifelinePath(time, strand) {
     const points = Array.from({ length: 9 }, (_, index) => {
       const u = index / 8
       const edgeEnvelope = Math.sin(Math.PI * u) ** .88
@@ -146,7 +145,7 @@
       const separation = strand * (.15 + Math.sin(time * .31 + u * Math.PI * 1.48 + strand * .8) * .1)
       const drift = Math.sin(time * (.36 + strand * .021) + u * Math.PI * 2.18 + strand * 1.35) * .055
       const flow = edgeEnvelope * clamp(sharedFlow + fan * separation + drift, -.9, .9)
-      return { x: 4 + 312 * u, y: 12 - 11 * flow * strength }
+      return { x: 4 + 312 * u, y: 12 - 11 * flow }
     })
     const commands = ['M 4 12']
     for (let i = 0; i < points.length - 1; i++) {
@@ -163,27 +162,24 @@
     return commands.join(' ')
   }
 
-  let activeRow, lifeline, filaments = [], flowFrame, lastTime, hovered
+  let activeRow, lifeline, filaments = [], flowFrame, lastTime
   const staticTime = 2.4
   let flowTime = staticTime
-  let strength = 1
   function paintLifeline() {
     filaments.forEach((layers, index) => {
-      const path = lifelinePath(flowTime, strength, index - 1)
+      const path = lifelinePath(flowTime, index - 1)
       layers.forEach(layer => layer.setAttribute('d', path))
     })
   }
   function syncFlow() {
-    const animate = activeRow?.isConnected && enabled() && !document.hidden && !reduced.matches && !coarse.matches
-    if (animate && (!hovered || strength > 0)) {
+    if (activeRow?.isConnected && enabled() && !document.hidden && !reduced.matches) {
       flowFrame ??= requestAnimationFrame(tickFlow)
     } else {
       cancelAnimationFrame(flowFrame)
       flowFrame = undefined
       lastTime = undefined
-      if (reduced.matches || coarse.matches) {
+      if (reduced.matches) {
         flowTime = staticTime
-        strength = 1
         paintLifeline()
       }
     }
@@ -193,21 +189,13 @@
     const elapsed = Math.min(100, now - (lastTime ?? now))
     lastTime = now
     flowTime += elapsed / 1000
-    strength = clamp(strength + elapsed / 180 * (hovered ? -1 : 1), 0, 1)
     paintLifeline()
     syncFlow()
   }
-  const enterRow = () => { hovered = true; syncFlow() }
-  const leaveRow = () => { hovered = false; syncFlow() }
   function useLatestRecord(row) {
-    if (activeRow) {
-      activeRow.removeEventListener('pointerenter', enterRow)
-      activeRow.removeEventListener('pointerleave', leaveRow)
-      lifeline.remove()
-    }
+    if (activeRow) lifeline.remove()
     activeRow = enabled() ? row : null
     filaments = []
-    hovered = false
     if (activeRow) {
       lifeline = document.createElementNS(svgNamespace, 'svg')
       lifeline.setAttribute('class', 'terminal-lifeline')
@@ -226,10 +214,7 @@
         })
       })
       activeRow.prepend(lifeline)
-      activeRow.addEventListener('pointerenter', enterRow)
-      activeRow.addEventListener('pointerleave', leaveRow)
       flowTime = staticTime
-      strength = 1
       paintLifeline()
     }
     syncFlow()
@@ -259,7 +244,7 @@
     ripple.remove()
   }
   app.addEventListener('pointerdown', event => {
-    if (!enabled() || reduced.matches || document.hidden || event.button !== 0 || !event.isPrimary || event.pointerType !== 'mouse') return
+    if (!enabled() || reduced.matches || document.hidden || event.button !== 0 || !event.isPrimary) return
     if (!event.target.closest('.wheel-area, .side-panel') || event.target.closest('button, input, select, a[href], label')) return
     while (ripples.size >= 3) removeRipple(ripples.values().next().value)
     const node = document.createElement('span')
@@ -286,47 +271,34 @@
   })
 
   const terrain = app.querySelector('.terminal-terrain')
-  let terrainFrame, terrainTime
-  let terrainTargetX = 0, terrainTargetY = 0
-  let terrainX = 0, terrainY = 0
-
-  function moveTerrain(time) {
-    terrainFrame = undefined
-    const elapsed = terrainTime === undefined ? 16 : clamp(time - terrainTime, 1, 48)
-    // PRTS terrain uses exponential settling over 260ms. Here the pointer supplies the offset.
-    const alpha = 1 - Math.exp(-elapsed / (260 / 3))
-    terrainTime = time
-    terrainX += (terrainTargetX - terrainX) * alpha
-    terrainY += (terrainTargetY - terrainY) * alpha
-    if (Math.abs(terrainTargetX - terrainX) < .08) terrainX = terrainTargetX
-    if (Math.abs(terrainTargetY - terrainY) < .08) terrainY = terrainTargetY
-    terrain.style.transform = `translate3d(${terrainX.toFixed(3)}px, ${terrainY.toFixed(3)}px, 0)`
-    if (terrainX !== terrainTargetX || terrainY !== terrainTargetY) terrainFrame = requestAnimationFrame(moveTerrain)
-    else terrainTime = undefined
+  let particleIntensity = 100
+  function setParticleIntensity(value) {
+    if (!Number.isInteger(value) || value < 0 || value > 200) return
+    particleIntensity = value
+    if (!enabled()) return
+    // Keep existing trajectories intact while dragging the slider.
+    const count = Math.round(96 * value / 100)
+    terrain.style.setProperty('--particle-brightness', .5 + value / 200)
+    while (terrain.childElementCount > count) terrain.lastElementChild.remove()
+    while (terrain.childElementCount < count) {
+      const particle = document.createElement('span')
+      particle.className = 'terminal-particle'
+      const depth = Math.random()
+      const duration = 19 - 11 * depth
+      particle.style.left = `${Math.random() * 108 - 8}%`
+      particle.style.top = `${Math.random() * 120}%`
+      particle.style.setProperty('--size', `${1 + depth * 2}px`)
+      particle.style.setProperty('--travel', `${18 + depth * 24}vh`)
+      particle.style.setProperty('--light', .28 + depth * .52)
+      particle.style.animationDuration = `${duration}s`
+      particle.style.animationDelay = `${-Math.random() * duration}s`
+      terrain.append(particle)
+    }
   }
-
-  const canMoveTerrain = () => enabled() && !document.hidden && !coarse.matches
-  function aimTerrain(x, y) {
-    terrainTargetX = x
-    terrainTargetY = y
-    if (terrainX !== x || terrainY !== y) terrainFrame ??= requestAnimationFrame(moveTerrain)
-  }
-  app.addEventListener('pointermove', event => {
-    if (!canMoveTerrain() || event.pointerType !== 'mouse') return
-    aimTerrain((.5 - event.clientX / innerWidth) * 40, (.5 - event.clientY / innerHeight) * 28)
-  }, { passive: true })
-  app.addEventListener('pointerleave', () => {
-    if (canMoveTerrain()) aimTerrain(0, 0)
-  })
 
   function syncMotion() {
     terrain.hidden = !enabled()
-    if (!canMoveTerrain()) {
-      cancelAnimationFrame(terrainFrame)
-      terrainFrame = terrainTime = undefined
-      terrainX = terrainY = terrainTargetX = terrainTargetY = 0
-      terrain.style.transform = ''
-    }
+    if (enabled()) setParticleIntensity(particleIntensity)
     if (!enabled() || reduced.matches || document.hidden) {
       stopStartup?.()
       for (const ripple of ripples) removeRipple(ripple)
@@ -335,6 +307,5 @@
   }
   document.addEventListener('visibilitychange', syncMotion)
   reduced.addEventListener('change', syncMotion)
-  coarse.addEventListener('change', syncMotion)
-  window.LotteryTerminalEffects = { playStartup, useLatestRecord, syncMotion }
+  window.LotteryTerminalEffects = { playStartup, useLatestRecord, syncMotion, setParticleIntensity }
 })()

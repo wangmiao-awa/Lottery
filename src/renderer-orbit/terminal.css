@@ -22,11 +22,23 @@
 [data-skin="terminal"] .terminal-terrain {
   position: absolute;
   inset: -36px;
+  /* Offset the two cycles so the grid keeps moving as either axis turns. */
+  animation: terminal-pan-x 13s ease-in-out -5s infinite alternate,
+             terminal-pan-y 19s ease-in-out -2s infinite alternate;
   background:
     radial-gradient(circle at 48% 35%, color-mix(in srgb, var(--terminal-cyan) 7%, transparent), transparent 32%),
     linear-gradient(115deg, transparent 0 42%, color-mix(in srgb, var(--terminal-line) 18%, transparent) 42.2% 42.5%, transparent 42.7%),
     repeating-linear-gradient(0deg, transparent 0 27px, color-mix(in srgb, var(--terminal-line) 12%, transparent) 27px 28px),
     var(--terminal-bg);
+}
+
+@keyframes terminal-pan-x {
+  from { transform: translateX(-22px); }
+  to { transform: translateX(22px); }
+}
+@keyframes terminal-pan-y {
+  from { translate: 0 -16px; }
+  to { translate: 0 16px; }
 }
 
 [data-skin="terminal"] .terminal-terrain::after {
@@ -40,6 +52,43 @@
 @keyframes terminal-terrain-drift {
   from { opacity: .33; transform: translate3d(-2%, 0, 0); }
   to { opacity: .8; transform: translate3d(5%, 3%, 0); }
+}
+
+[data-skin="terminal"] .name-drift {
+  color: #a4e8ef;
+  text-shadow: 0 0 12px #5ccddb42;
+}
+
+[data-skin]:not([data-skin="terminal"]) .terminal-particle-option { display: none; }
+[data-skin="terminal"] .terminal-particle-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 5ch;
+  gap: 14px;
+  align-items: center;
+  font-size: 13px;
+}
+#particleIntensity { width: 100%; height: 36px; margin: 0; touch-action: pan-y; }
+#particleIntensityValue { color: var(--terminal-cyan); font-variant-numeric: tabular-nums; text-align: right; }
+
+[data-skin="terminal"] .terminal-particle {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  color: var(--terminal-cyan);
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  animation: terminal-particle-rise linear infinite;
+}
+[data-skin="terminal"] .terminal-particle:nth-child(3n) { color: var(--terminal-text); }
+[data-skin="terminal"] .terminal-particle:nth-child(7n) {
+  height: calc(var(--size) * 4);
+  background: linear-gradient(currentColor, transparent);
+  box-shadow: none;
+}
+@keyframes terminal-particle-rise {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(22deg); }
+  22%, 68% { opacity: calc(var(--light) * var(--particle-brightness)); }
+  100% { opacity: 0; transform: translate3d(calc(var(--travel) * .4), calc(-1 * var(--travel)), 0) rotate(22deg); }
 }
 
 [data-skin="terminal"] :is(.starfield, .nebula, .meteor, .vignette, .vertical-copy, .top-beam,

@@ -405,6 +405,32 @@ button:focus {
   right: 390px;
   bottom: 0;
 }
+.name-drift {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  color: #f4d79c;
+  text-shadow: 0 0 14px #e9ae5259;
+}
+.name-drift span {
+  position: absolute;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  letter-spacing: .06em;
+  line-height: 1.5;
+  animation: name-rise linear infinite;
+}
+@keyframes name-rise {
+  0%   { opacity: 0; transform: translate(-50%, -50%) translateY(var(--rise)); }
+  20%  { opacity: var(--light); }
+  50%  { transform: translate(-50%, -50%) translateX(var(--sway)); }
+  76%  { opacity: var(--light); }
+  100% { opacity: 0; transform: translate(-50%, -50%) translateY(calc(-1 * var(--rise))); }
+}
 .vertical-copy {
   position: absolute;
   left: 29px;
@@ -2599,6 +2625,7 @@ button:focus {
 
   <main class="main" id="main">
     <div class="wheel-area" id="wheelArea">
+      <div class="name-drift" id="nameDrift" aria-hidden="true"></div>
       <div class="vertical-copy" aria-hidden="true">48 STARS · ONE ANSWER</div>
       <div class="wheel-zone" id="wheelZone">
         <div class="wheel-glow" aria-hidden="true"></div>
@@ -2835,6 +2862,15 @@ button:focus {
               <option value="terminal">观测终端</option>
             </select>
           </div>
+          <div class="mode-opt terminal-particle-option">
+            <label class="mode-opt-label" for="particleIntensity">背景粒子强度</label>
+            <input type="range" id="particleIntensity" min="0" max="200" value="100">
+            <output for="particleIntensity" id="particleIntensityValue">100%</output>
+          </div>
+          <div class="mode-opt">
+            <label class="mode-opt-label"><input type="checkbox" id="nameDriftCheck" checked> 背景飘名</label>
+            <span class="mode-opt-sub" id="nameDriftHint"></span>
+          </div>
           <div class="mode-opt">
             <label class="mode-opt-label"><input type="checkbox" id="promaxCheck"> ProMax 动效</label>
             <span class="mode-opt-sub">等概率触发补转 1–2 格、贴边揭晓或假停后再转半圈至一圈。按 Esc 跳过</span>
@@ -3063,6 +3099,7 @@ button:focus {
     noRepeat: false,
     promax: false,
     celebrate: false,
+    nameDrift: true,
     soundOn: true,
     audioReady: false,
     // ★ 音效拆分（最终版）：转动音效 / 揭晓音效（可上传自定义音频）
@@ -3421,6 +3458,64 @@ button:focus {
     nameRing.appendChild(fragment);
   }
 
+  /* 背景独立轮播，只在淡出时换名。按转盘外沿留白排布，不随名单长度增加节点。 */
+  var driftLayer = byId("nameDrift");
+  var driftRoster, driftLayout;
+  setText(byId("nameDriftHint"), "启用人数超过 " + MAX_SLOTS + " 人时，名字会在转盘两侧飘动");
+  function layoutNameDrift(w, h, size) {
+    var layout = [w, h, size, app.dataset.skin, state.nameDrift].join(":");
+    if (driftRoster === STUDENTS && driftLayout === layout) { return; }
+    driftRoster = STUDENTS;
+    driftLayout = layout;
+    clearChildren(driftLayer);
+    if (!state.nameDrift || STUDENTS.length <= MAX_SLOTS) { return; }
+
+    var names = STUDENTS.map(function (person) { return person.name; });
+    for (var i = names.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var temp = names[i];
+      names[i] = names[j];
+      names[j] = temp;
+    }
+    // 每行最多两个名字，至少留一人等待下一次轮换。
+    var rows = Math.min(Math.floor(MAX_SLOTS / 2), 10, Math.max(5, Math.round(h / 82)));
+    var step = h / rows;
+    var radius = size * .54;
+    var next = 0;
+    function changeName() {
+      var previous = this.textContent;
+      setText(this, names[next]);
+      names[next] = previous;
+      next = (next + 1) % names.length;
+    }
+    for (var slot = 0; slot < rows * 2; slot++) {
+      var right = slot % 2;
+      var y = (Math.floor(slot / 2) + .5 + randomBetween(-.07, .07)) * step;
+      var dy = Math.max(0, Math.abs(h / 2 - y) - step * .32);
+      var margin = !right && app.dataset.skin === "starorbit" && y < h / 2 ? 46 : 14;
+      var space = w / 2 - Math.sqrt(Math.max(0, radius * radius - dy * dy)) - margin - 12;
+      if (space < 48) { continue; }
+      var depth = randomFloat();
+      var font = Math.min(space / 4.3, Math.min(28, step * .32) * (.56 + .44 * depth));
+      var width = Math.min(space, font * 4.5);
+      var x = margin + width / 2 + randomFloat() * (space - width);
+      var word = document.createElement("span");
+      word.style.left = (right ? w - x : x) + "px";
+      word.style.top = y + "px";
+      word.style.maxWidth = width + "px";
+      word.style.fontSize = font + "px";
+      word.style.setProperty("--rise", step * .31 + "px");
+      word.style.setProperty("--sway", randomBetween(-10, 10) + "px");
+      word.style.setProperty("--light", .17 + depth * .26);
+      var duration = 16 - depth * 7;
+      word.style.animationDuration = duration + "s";
+      word.style.animationDelay = -randomFloat() * duration + "s";
+      setText(word, names.pop());
+      on(word, "animationiteration", changeName);
+      driftLayer.appendChild(word);
+    }
+  }
+
   /* ---------- sizing ---------- */
   /* ★ 转盘缩放系数（控制台「大小」页滑条，60–110%），文字同步缩放 */
   var wheelScale = 1.0;
@@ -3432,6 +3527,7 @@ button:focus {
     var s = Math.min(h * heightRatio, w * 0.90, 880) * wheelScale;
     s = Math.max(220, Math.floor(s));
     state.wheelSize = s;
+    layoutNameDrift(w, h, s);
     wheelZone.style.width = s + "px";
     wheelZone.style.height = s + "px";
     wheelZone.style.marginLeft = (-s / 2) + "px";
@@ -5621,6 +5717,20 @@ button:focus {
   on(weightSaveBtn, "click", applyWeights);
   on(modeApplyBtn, "click", applyMode);
   var skinSelect = byId("skinSelect");
+  var particleSlider = byId("particleIntensity");
+  function previewParticleIntensity() {
+    var value = particleSlider.valueAsNumber;
+    var label = value === 0 ? "关闭" : value + "%";
+    setText(byId("particleIntensityValue"), label);
+    particleSlider.setAttribute("aria-valuetext", label);
+    if (window.LotteryTerminalEffects) { window.LotteryTerminalEffects.setParticleIntensity(value); }
+  }
+  on(particleSlider, "input", previewParticleIntensity);
+  on(particleSlider, "change", function () {
+    if (!window.lottery || !window.lottery.saveSettings) { return; }
+    window.lottery.saveSettings({ particleIntensity: particleSlider.valueAsNumber })
+      .catch(function () { showToast("粒子强度保存失败"); });
+  });
   function applySkin(value) {
     var skin = value === "terminal" ? "terminal" : "starorbit";
     var changed = app.getAttribute("data-skin") !== skin;
@@ -5641,11 +5751,12 @@ button:focus {
       window.lottery.saveSettings({ skin: skin }).catch(function () { showToast("皮肤设置保存失败"); });
     }
   });
-  [["promaxCheck", "promax"], ["celebrateCheck", "celebrate"]].forEach(function (option) {
+  [["promaxCheck", "promax"], ["celebrateCheck", "celebrate"], ["nameDriftCheck", "nameDrift"]].forEach(function (option) {
     var input = byId(option[0]);
     var key = option[1];
     on(input, "change", function () {
       state[key] = input.checked;
+      if (key === "nameDrift") { layoutWheel(); }
       if (!window.lottery || !window.lottery.saveSettings) { return; }
       var patch = {};
       patch[key] = input.checked;
@@ -5912,12 +6023,19 @@ button:focus {
   (function bootLoad() {
     if (typeof window.lottery === "undefined" || !window.lottery.loadState) { return; }
     window.lottery.loadState().then(function (s) {
+      state.nameDrift = !s.settings || s.settings.nameDrift !== false;
+      byId("nameDriftCheck").checked = state.nameDrift;
       var people = s.roster && Array.isArray(s.roster.people) ? s.roster.people : [];
       if (people.length > 0) {
         window.setRoster(people, (s.settings && s.settings.mode) || "single", s.roster.epoch || 0);
         window.StarDraw.setRoster(people);
       }
       if (s.settings) {
+        var intensity = s.settings.particleIntensity;
+        if (Number.isInteger(intensity) && intensity >= 0 && intensity <= 200) {
+          particleSlider.value = String(intensity);
+          previewParticleIntensity();
+        }
         applySkin(s.settings.skin);
         state.promax = s.settings.promax === true;
         state.celebrate = s.settings.celebrate === true;
