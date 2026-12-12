@@ -12,6 +12,8 @@
   "scripts": {
     "test": "node --test --experimental-strip-types \"tests/**/*.test.ts\"",
     "verify": "node --experimental-strip-types scripts/verify-draw.ts",
+    "verify:m7": "node scripts/verify-m7-projection.mjs && node scripts/verify-m7-crash.mjs 20 && node scripts/bench-m7.mjs 500",
+    "bench": "node scripts/bench-m7.mjs",
     "build:main": "node scripts/build-main.mjs",
     "build:renderer": "vite build",
     "build": "npm run build:main && npm run build:renderer",
