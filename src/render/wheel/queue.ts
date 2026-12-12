@@ -168,3 +168,25 @@ export function stepsForTurns(
   // 一圈恰好跨越 slots 个槽角
   return turns * slots + targetSlot
 }
+
+/**
+ * 解析槽位 k 当前显示的名环索引。
+ *
+ * ⚠️ 视窗环下槽位内容会随旋转换名，`slots[k]` 才是真正显示的人，
+ *    而不是 `k` 本身。任何「按槽位反查人员」的逻辑都必须走这里 ——
+ *    直接拿 `people[k]` 会在人数 > 槽数时把标记打到别人身上
+ *    （历史 bug：被抽中的没划掉、没抽中的被划掉）。
+ *
+ * @param slots 队列槽位表；为 null 时退化为恒等映射（未启用视窗环）
+ * @param slot  槽位索引
+ * @returns 名环索引；槽位越界返回 -1
+ */
+export function slotRosterIndex(
+  slots: readonly number[] | null | undefined,
+  slot: number,
+): number {
+  if (!Number.isInteger(slot) || slot < 0) return -1
+  if (!slots) return slot
+  if (slot >= slots.length) return -1
+  return slots[slot] ?? -1
+}

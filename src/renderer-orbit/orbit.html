@@ -3934,27 +3934,48 @@ button:focus {
     recordList.scrollTop = 0;
     if (window.LotteryTerminalEffects) { window.LotteryTerminalEffects.useLatestRecord(recordList.firstElementChild); }
   }
+  /**
+   * 该人员是否已在当前模式下被抽中。
+   *
+   * 只认当前模式的领域标记：窗口看 windowDrawn，永久看本轮 epoch，
+   * 单次模式完全无状态。
+   */
+  function isPersonCalled(pid) {
+    var p = null;
+    for (var i = 0; i < domainPeople.length; i += 1) {
+      if (domainPeople[i].id === pid) { p = domainPeople[i]; break; }
+    }
+    if (!p) { return false; }
+    if (domainMode === "window") { return p.windowDrawn; }
+    if (domainMode === "permanent") { return p.drawnInEpoch === domainEpoch; }
+    return false;
+  }
+
+  /**
+   * 刷新单个槽位的划线标记。
+   *
+   * ⚠️ 视窗环：槽位 i 显示的是 orbitQueue.slots[i]，不是 STUDENTS[i]。
+   *    原实现按 STUDENTS[i] 取人，人数 > 22 换名后标记与名字错位，
+   *    表现为「被抽中的没划掉、没抽中的划掉了」。
+   */
+  function refreshSlotCalledMark(slot) {
+    var label = labels[slot];
+    if (!label) { return; }
+    var slotIndex = orbitQueue ? orbitQueue.slots[slot] : slot;
+    var student = STUDENTS[slotIndex];
+    if (!student) { return; }
+    // 用 domainMode 判定，不要用遗留的 state.noRepeat：
+    // 它不会随控制台切换模式更新，会让高亮错误残留或缺失。
+    if (isPersonCalled(student.pid)) {
+      addClass(label, "is-called");
+    } else {
+      removeClass(label, "is-called");
+    }
+  }
+
   function refreshCalledMarks() {
-    var i;
-    for (i = 0; i < labels.length; i += 1) {
-      /*
-       * ★ 以领域层标记为准（windowDrawn / drawnInEpoch），
-       * drawnSet 只是演出层缓存 —— 领域标记在 mode 切换/重置时才可靠。
-       */
-      var p = domainPeople.filter(function (x) { return x.id === STUDENTS[i].pid; })[0];
-      // 只认当前模式的标记：窗口看 windowDrawn，永久看本轮 epoch，单次无状态
-      var called = false;
-      if (p) {
-        if (domainMode === "window") { called = p.windowDrawn; }
-        else if (domainMode === "permanent") { called = p.drawnInEpoch === domainEpoch; }
-      }
-      // 用 domainMode 判定，不要用遗留的 state.noRepeat：
-      // 它不会随控制台切换模式更新，会让高亮错误残留或缺失。
-      if (called) {
-        addClass(labels[i], "is-called");
-      } else {
-        removeClass(labels[i], "is-called");
-      }
+    for (var i = 0; i < labels.length; i += 1) {
+      refreshSlotCalledMark(i);
     }
   }
   function clearWinnerMark() {
@@ -4164,6 +4185,8 @@ button:focus {
           orbitQueue.slots[crossed] = candidate;
           orbitQueue.head = mod(candidate + Math.max(0, dir), STUDENTS.length);
           if (!scrambleOn) { setText(labels[crossed].firstChild, STUDENTS[candidate].name); }
+          // 换名后必须同步该槽的划线标记，否则旧名字的「已抽」状态会留在新名字上。
+          refreshSlotCalledMark(crossed);
         }
       }
       orbitQueueSteps += dir;

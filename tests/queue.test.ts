@@ -2,11 +2,52 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   initQueue,
+  slotRosterIndex,
   simulatePointerSlot,
   solveInitialHead,
   stepQueue,
   stepsForTurns,
 } from '../src/render/wheel/queue.ts'
+
+/*
+ * 槽位反查人员的回归测试。
+ *
+ * 历史 bug：划线标记按 people[k] 取人，而槽位 k 实际显示 slots[k]。
+ * 人数 > 槽数（视窗环换名）后标记与名字错位，
+ * 表现为「被抽中的没划掉、没抽中的被划掉」。
+ */
+test('slotRosterIndex：无队列时退化为恒等映射', () => {
+  assert.equal(slotRosterIndex(null, 0), 0)
+  assert.equal(slotRosterIndex(undefined, 5), 5)
+})
+
+test('slotRosterIndex：有队列时取 slots[slot]，不是 slot 本身', () => {
+  // 换名后槽 0 显示名环 7，槽 1 显示名环 3
+  const slots = [7, 3, 11, 0]
+  assert.equal(slotRosterIndex(slots, 0), 7)
+  assert.equal(slotRosterIndex(slots, 1), 3)
+  assert.equal(slotRosterIndex(slots, 3), 0)
+})
+
+test('slotRosterIndex：越界返回 -1 而不是 undefined', () => {
+  const slots = [1, 2]
+  assert.equal(slotRosterIndex(slots, 2), -1)
+  assert.equal(slotRosterIndex(slots, 99), -1)
+  assert.equal(slotRosterIndex(slots, -1), -1)
+  assert.equal(slotRosterIndex(slots, 1.5), -1)
+})
+
+test('slotRosterIndex：与 initQueue 的槽位语义一致', () => {
+  // 27 人 22 槽：初始 head=0 时槽 k 显示 k
+  const q = initQueue(0, 27, 22)
+  for (let k = 0; k < 22; k++) {
+    assert.equal(slotRosterIndex(q.slots, k), k)
+  }
+  // head=25 时首槽回绕
+  const wrapped = initQueue(25, 27, 22)
+  assert.equal(slotRosterIndex(wrapped.slots, 0), 25)
+  assert.equal(slotRosterIndex(wrapped.slots, 2), 0) // 25+2=27 → 0
+})
 
 const norm = (x: number): number => ((x % 360) + 360) % 360
 const EPS = 1e-9
