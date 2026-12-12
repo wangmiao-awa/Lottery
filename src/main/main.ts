@@ -11,7 +11,7 @@
  */
 
 import { app, BrowserWindow, ipcMain, net, screen } from 'electron'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { buildPaths, resolveRoot, type Paths } from '../app/paths.ts'
@@ -58,6 +58,7 @@ let consoleWindow: BrowserWindow | null = null
  * 所以从 package.json 读。打包后由 electron-builder 注入，用 app.getVersion()。
  */
 function readPackageVersion(): string {
+  if (app.isPackaged) return app.getVersion()
   // dist/main/ → 上两级是项目根
   const candidates = [
     join(__dirname, '../../package.json'),
@@ -182,6 +183,14 @@ function createMainWindow(): void {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show()
+    const readyFile = process.env.LOTTERY_WINDOW_READY_FILE
+    if (readyFile) {
+      try {
+        writeFileSync(readyFile, '', { flag: 'wx' })
+      } catch (error) {
+        console.warn('[launcher] 无法写入窗口就绪标记', error)
+      }
+    }
   })
 
   loadRenderer(mainWindow)
@@ -210,7 +219,11 @@ function loadRenderer(win: BrowserWindow): void {
   if (!existsSync(indexPath)) {
     throw new Error(`渲染进程入口不存在: ${indexPath}`)
   }
-  win.loadFile(indexPath)
+  void win.loadFile(indexPath).catch((error: unknown) => {
+    if (win.isDestroyed()) return
+    console.error('[app] 加载主窗口失败', error)
+    app.exit(1)
+  })
 }
 
 // ─────────────────────────────────────────────────────────────

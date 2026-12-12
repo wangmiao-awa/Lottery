@@ -7,7 +7,7 @@
  *       manifest.json             ← OTA 清单
  *       manifest.json.sig         ← ECDSA 签名
  *     full/
- *       Lottery-<ver>-portable-win64.zip   ← 整包：启动器 + app/<ver>/（含 Electron 运行时）
+ *       Lottery-<ver>-portable-win64.zip   ← 整包：启动器 + app/<ver>/ + app/runtime/
  *     app/
  *       <ver>/                    ← 版本化应用目录（integrity.json 在此）
  *
@@ -155,22 +155,20 @@ if (!otaOnly) {
 
   // ① 启动器
   const launcherExe = findLauncherExe()
-  if (launcherExe) {
-    copyFileSync(launcherExe, join(fullStage, 'Lottery.exe'))
-    console.log(`  启动器: ${(statSync(launcherExe).size / 1024).toFixed(0)} KB`)
-  } else {
-    console.warn('  ⚠ 未找到启动器 exe，先运行 dotnet build')
-  }
+  if (!launcherExe) throw new Error('绿色整包缺少 NativeAOT 启动器')
+  copyFileSync(launcherExe, join(fullStage, 'Lottery.exe'))
+  console.log(`  启动器: ${(statSync(launcherExe).size / 1024).toFixed(0)} KB`)
 
   // ② 应用代码
   cpSync(APP_STAGE, join(fullStage, 'app', version), { recursive: true })
 
   // ③ Electron 运行时（electron-builder 精简版）
-  const runtime = ensureElectronRuntime(version)
-  if (runtime) {
-    cpSync(runtime, join(fullStage, 'app', version), { recursive: true })
-    console.log(`  Electron 运行时已合入 app/${version}/`)
-  }
+  const runtime = ensureElectronRuntime()
+  cpSync(runtime, join(fullStage, 'app', 'runtime'), {
+    recursive: true,
+    filter: (source) => relative(runtime, source) !== join('resources', 'app.asar'),
+  })
+  console.log('  Electron 运行时已合入 app/runtime/')
 
   // ④ 绿色版标记 + 说明
   writeFileSync(join(fullStage, 'portable.flag'), '', 'utf8')
@@ -182,6 +180,7 @@ if (!otaOnly) {
     '目录说明：',
     '  Lottery.exe      启动器（版本管理 / 更新 / 回滚）',
     '  app/<ver>/       应用本体（每个版本一个目录）',
+    '  app/runtime/     共享 Electron 运行时',
     '  data/            你的数据（名单 / 记录 / 设置）',
     '  updates/inbox/   把更新包放这里，启动时自动安装',
     '  portable.flag    绿色版标记（数据跟着 exe 走）',
@@ -254,30 +253,11 @@ function findLauncherExe() {
 /**
  * 准备精简版 Electron 运行时。
  *
- * 优先用 electron-builder 的 --dir 产物（已裁剪 locales/pdb，asar 打包）；
- * 失败则回退到 node_modules/electron/dist（带警告）。
- *
- * @returns 运行时目录（要复制进 app/<ver>/ 的内容），或 null
+ * 使用 electron-builder 的 --dir 产物。启动器要求 Windows 运行时的入口名为 Lottery.exe。
  */
-function ensureElectronRuntime(ver) {
-  /*
-   * 委托给 scripts/build-runtime.mjs（独立脚本，手动可跑）。
-   * 原因：内联 execFileSync 调 electron-builder.cmd 会静默失败
-   * 回退到 240MB 的 node_modules/electron/dist（实测反复踩到）。
-   * 拆成独立脚本后行为稳定，且支持「asar 比代码新则跳过」的缓存判断。
-   */
-  try {
-    execFileSync('node', ['scripts/build-runtime.mjs'], { stdio: 'inherit' })
-  } catch (e) {
-    console.warn('  ⚠ 运行时构建失败，回退到 node_modules/electron/dist')
-    const fallback = 'node_modules/electron/dist'
-    return existsSync(fallback) ? fallback : null
-  }
-
+function ensureElectronRuntime() {
+  execFileSync('node', ['scripts/build-runtime.mjs'], { stdio: 'inherit' })
   const unpacked = join('out/electron', 'win-unpacked')
-  if (existsSync(join(unpacked, 'Lottery.exe'))) return unpacked
-
-  const fallback = 'node_modules/electron/dist'
-  console.warn(`  ⚠ 未找到 win-unpacked，回退到 ${fallback}`)
-  return existsSync(fallback) ? fallback : null
+  if (!existsSync(join(unpacked, 'Lottery.exe'))) throw new Error('绿色整包缺少 Electron 运行时入口')
+  return unpacked
 }

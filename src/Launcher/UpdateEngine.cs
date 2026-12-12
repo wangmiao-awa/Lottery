@@ -216,12 +216,6 @@ internal sealed class UpdateEngine
     /// </summary>
     public (int ExitCode, bool Healthy) LaunchApp(LauncherState state, int healthSeconds = 10)
     {
-        /*
-         * ★ 装配版本目录（共享运行时方案）：
-         *   OTA 包只含应用代码（0.26 MB），运行时是 app/runtime/ 共享的一份。
-         *   直接启动 app/<ver>/ 会报「找不到可执行文件」（实测踩到）。
-         *   这里先装配出「运行时 + 该版本应用代码」的完整目录。
-         */
         var appDir = _runtime.PrepareVersion(state.Active);
         if (appDir is null)
         {
@@ -229,13 +223,8 @@ internal sealed class UpdateEngine
             return (-1, false);
         }
 
-        var exe = FindAppExecutable(appDir);
-        if (exe is null)
-        {
-            Log($"找不到可执行文件: {appDir}");
-            return (-1, false);
-        }
-
+        var exe = Path.Combine(appDir, "Lottery.exe");
+        var readyFile = Path.Combine(_paths.StagedDir, $".window-ready-{Guid.NewGuid():N}");
         Log($"启动: {exe}");
         var psi = new ProcessStartInfo
         {
@@ -248,30 +237,36 @@ internal sealed class UpdateEngine
         };
         psi.Environment.Remove("ELECTRON_RUN_AS_NODE");
         psi.Environment["LOTTERY_ROOT"] = _paths.Root;
+        psi.Environment["LOTTERY_WINDOW_READY_FILE"] = readyFile;
 
         try
         {
             using var proc = Process.Start(psi);
             if (proc is null) return (-1, false);
 
-            // 健康检查：进程存活 N 秒即认为健康
-            var deadline = DateTime.UtcNow.AddSeconds(healthSeconds);
-            while (DateTime.UtcNow < deadline)
+            var elapsed = Stopwatch.StartNew();
+            var showedWindow = false;
+            while (elapsed.Elapsed.TotalSeconds < healthSeconds)
             {
-                if (proc.HasExited)
+                if (proc.WaitForExit(50))
                 {
+                    // 旧版通过窗口句柄识别，新版用就绪文件覆盖快速关闭的情况。
+                    if (proc.ExitCode == 0 && (showedWindow || File.Exists(readyFile)))
+                    {
+                        MarkHealthy(state);
+                        return (0, true);
+                    }
                     Log($"应用启动后立即退出，退出码 {proc.ExitCode}");
                     return (proc.ExitCode, false);
                 }
-                Thread.Sleep(250);
+                if (!showedWindow)
+                {
+                    proc.Refresh();
+                    showedWindow = File.Exists(readyFile) || proc.MainWindowHandle != IntPtr.Zero;
+                }
             }
 
-            // 存活 → 健康，清零 bootAttempts
-            if (state.BootAttempts != 0)
-            {
-                state.BootAttempts = 0;
-                state.Save(_paths.StateFile);
-            }
+            MarkHealthy(state);
             Log("健康检查通过（进程存活）");
 
             proc.WaitForExit();
@@ -282,20 +277,17 @@ internal sealed class UpdateEngine
             Log($"启动失败: {ex.Message}");
             return (-1, false);
         }
+        finally
+        {
+            TryDelete(readyFile);
+        }
     }
 
-    private static string? FindAppExecutable(string appDir)
+    private void MarkHealthy(LauncherState state)
     {
-        if (!Directory.Exists(appDir)) return null;
-
-        // 优先 Lottery.exe / electron.exe，其次任意 .exe
-        foreach (var name in new[] { "Lottery.exe", "electron.exe" })
-        {
-            var p = Path.Combine(appDir, name);
-            if (File.Exists(p)) return p;
-        }
-        var any = Directory.GetFiles(appDir, "*.exe", SearchOption.TopDirectoryOnly);
-        return any.Length > 0 ? any[0] : null;
+        if (state.BootAttempts == 0) return;
+        state.BootAttempts = 0;
+        state.Save(_paths.StateFile);
     }
 
     // ─────────────────────────────────────────────────────

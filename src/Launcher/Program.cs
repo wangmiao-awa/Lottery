@@ -35,6 +35,9 @@ internal static class Program
         var paths = LauncherPaths.Resolve();
         Console.WriteLine($"[root] {paths.Mode} @ {paths.Root}  (依据: {paths.Reason})");
         paths.EnsureDirectories();
+        // 运行时的 resources/app 由启动器装配，同一个安装目录只允许一个启动器操作。
+        using var launchLock = TryLockLauncher(paths);
+        if (launchLock is null) return 0;
 
         var engine = new UpdateEngine(paths);
 
@@ -80,8 +83,8 @@ internal static class Program
                 Console.WriteLine("[launcher] 无 integrity.json，跳过校验（开发模式）");
             }
 
-            // bootAttempts++
-            state.BootAttempts++;
+            // 旧版多次误判可能留下超过上限的计数。
+            state.BootAttempts = Math.Clamp(state.BootAttempts, 0, MaxBootAttempts - 1) + 1;
             state.Save(paths.StateFile);
             Console.WriteLine($"[launcher] 启动尝试 {state.BootAttempts}/{MaxBootAttempts}  版本 {state.Active}");
 
@@ -89,9 +92,8 @@ internal static class Program
 
             if (healthy)
             {
-                // 正常退出（用户关窗）
-                Console.WriteLine($"[launcher] 应用正常退出，退出码 {exitCode}");
-                return 0;
+                Console.WriteLine($"[launcher] 应用已退出，退出码 {exitCode}");
+                return exitCode;
             }
 
             Console.Error.WriteLine($"[launcher] 启动失败（退出码 {exitCode}）");
@@ -111,6 +113,19 @@ internal static class Program
         return 1;
     }
 
+    private static FileStream? TryLockLauncher(LauncherPaths paths)
+    {
+        try
+        {
+            return new FileStream(Path.Combine(paths.AppDir, ".launcher.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException ex) when ((ex.HResult & 0xffff) == 32)
+        {
+            Console.WriteLine("[launcher] 此目录已有 Lottery 实例");
+            return null;
+        }
+    }
+
     /// <summary>
     /// 首次运行：app/ 下已有版本则取最新，否则创建示例版本。
     /// </summary>
@@ -120,9 +135,9 @@ internal static class Program
 
         var versions = Directory.GetDirectories(paths.AppDir)
             .Select(Path.GetFileName)
-            .Where(v => v is not null && !v.EndsWith(".tmp", StringComparison.Ordinal))
+            .Where(v => Version.TryParse(v, out _) && File.Exists(Path.Combine(paths.AppDir, v!, "package.json")))
             .Select(v => v!)
-            .OrderByDescending(v => v, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(Version.Parse)
             .ToList();
 
         if (versions.Count == 0) return null;
