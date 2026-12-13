@@ -2,7 +2,7 @@
 
 > 真随机 · 可验证 · 现场不翻车
 
-Windows 桌面抽奖 / 点名程序。转盘式交互，面向 45–60 人（实测可跑到 300 人），支持单次 / 窗口 / 永久三种模式。绿色免安装，数据随文件夹走。
+Windows 桌面抽奖 / 点名程序。转盘式交互，面向千人以内规模，支持单次 / 窗口 / 永久三种模式。绿色免安装，数据随文件夹走。
 
 **当前版本：1.0.9** · [下载绿色版](https://github.com/wangmiao-awa/Lottery/releases/latest) · [全部发行版](https://github.com/wangmiao-awa/Lottery/releases)
 
