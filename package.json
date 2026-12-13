@@ -1,6 +1,6 @@
 {
   "name": "lottery",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "type": "module",
   "license": "CC-BY-NC-4.0",
@@ -17,6 +17,7 @@
     "build:main": "node scripts/build-main.mjs",
     "build:renderer": "node scripts/build-orbit.mjs",
     "verify:endfield": "electron scripts/verify-endfield.cjs",
+    "verify:terminal": "electron scripts/verify-terminal.cjs",
     "build": "npm run build:main && npm run build:renderer",
     "start": "npm run build && node scripts/start.mjs",
     "dev": "node scripts/dev.mjs",

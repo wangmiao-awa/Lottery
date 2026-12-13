@@ -1,5 +1,6 @@
 /*
- * Adapted from dsh-theme-prts at 74b7a200dfa51d53e25c803e0ee1f1750a688114:
+ * Adapted from dsh-theme-prts at 74b7a200dfa51d53e25c803e0ee1f1750a688114
+ * and 94cb266e84deed9934bc09130ddd485bd383d0a3:
  * src/client/startup-sequence.js, src/client/session-lifeline.js,
  * src/client/cursor-adapter.js.
  * https://github.com/ash-qw/dsh-theme-prts/tree/74b7a200dfa51d53e25c803e0ee1f1750a688114
@@ -36,10 +37,38 @@
   const enabled = () => app.dataset.skin === 'terminal'
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
   const svgNamespace = 'http://www.w3.org/2000/svg'
+  const controls = [...document.querySelectorAll('[data-prts-option]')]
+  const schemeButton = document.getElementById('prtsScheme')
+  let prefs = window.LotteryDomain.terminalOptions()
+  function restore(value) {
+    prefs = window.LotteryDomain.terminalOptions(value)
+    app.dataset.prtsScheme = prefs.scheme
+    app.dataset.prtsGlass = prefs.glass
+    app.dataset.prtsEffect = prefs.effect
+    schemeButton.title = prefs.scheme === 'dark' ? '切换到日间模式' : '切换到夜间模式'
+    schemeButton.setAttribute('aria-label', schemeButton.title)
+    for (const field of controls) {
+      const value = prefs[field.dataset.prtsOption]
+      if (field.type === 'checkbox') field.checked = value
+      else field.value = value
+    }
+  }
+  function init(onError) {
+    restore()
+    function change(key, value) {
+      restore({ ...prefs, [key]: value })
+      if (key === 'effect' || key === 'scheme') useLatestRecord(app.querySelector('.record-item'))
+      window.lottery?.saveSettings?.({ terminal: prefs }).catch(onError)
+    }
+    for (const field of controls) {
+      field.addEventListener('change', () => change(field.dataset.prtsOption, field.type === 'checkbox' ? field.checked : field.value))
+    }
+    schemeButton.addEventListener('click', () => change('scheme', prefs.scheme === 'dark' ? 'light' : 'dark'))
+  }
   let stopStartup
 
   function playStartup() {
-    if (!enabled() || reduced.matches || document.hidden || stopStartup) return
+    if (!enabled() || !prefs.boot || reduced.matches || document.hidden || stopStartup) return
 
     const overlay = document.getElementById('terminalStartup')
     const status = overlay.querySelector('.terminal-boot-status')
@@ -67,6 +96,7 @@
     stopStartup = () => {
       cancelAnimationFrame(frame)
       document.removeEventListener('keydown', cancel, true)
+      overlay.removeEventListener('click', stopStartup)
       overlay.hidden = true
       delete overlay.dataset.visible
       delete overlay.dataset.copyTransition
@@ -80,6 +110,7 @@
       stopStartup = undefined
     }
     document.addEventListener('keydown', cancel, true)
+    overlay.addEventListener('click', stopStartup, { once: true })
 
     const intro = 560
     const approach = 2400
@@ -186,6 +217,7 @@
   }
   function tickFlow(now) {
     flowFrame = undefined
+    if (lastTime !== undefined && now - lastTime < 1000 / 30) { syncFlow(); return }
     const elapsed = Math.min(100, now - (lastTime ?? now))
     lastTime = now
     flowTime += elapsed / 1000
@@ -194,7 +226,9 @@
   }
   function useLatestRecord(row) {
     if (activeRow) lifeline.remove()
-    activeRow = enabled() ? row : null
+    window.PRTSFacility.sync(enabled())
+    window.PRTSRecord.show(enabled() ? row : null, enabled() ? prefs.effect : 'off')
+    activeRow = enabled() && prefs.effect === 'lifeline' ? row : null
     filaments = []
     if (activeRow) {
       lifeline = document.createElementNS(svgNamespace, 'svg')
@@ -307,5 +341,5 @@
   }
   document.addEventListener('visibilitychange', syncMotion)
   reduced.addEventListener('change', syncMotion)
-  window.LotteryTerminalEffects = { playStartup, useLatestRecord, syncMotion, setParticleIntensity }
+  window.LotteryTerminalEffects = { init, restore, playStartup, useLatestRecord, syncMotion, setParticleIntensity }
 })()

@@ -53,7 +53,7 @@ if (existsSync(assetsDir)) {
 console.log('── 3/3 orbit.html 写入渲染入口 ──')
 mkdirSync(rendererDir, { recursive: true })
 copyFileSync('src/renderer-orbit/orbit.html', join(rendererDir, 'index.html'))
-for (const asset of ['terminal.css', 'terminal-motion.js']) {
+for (const asset of ['terminal.css', 'terminal-panels.css', 'terminal-motion.js', 'terminal-record.js', 'terminal-facility.js']) {
   copyFileSync(join('src/renderer-orbit', asset), join(rendererDir, asset))
 }
 const endfieldDir = join(rendererDir, 'endfield')

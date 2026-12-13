@@ -4,7 +4,7 @@
 
 Windows 桌面抽奖 / 点名程序。转盘式交互，面向 45–60 人（实测可跑到 300 人），支持单次 / 窗口 / 永久三种模式。绿色免安装，数据随文件夹走。
 
-**当前版本：1.0.8** · [下载绿色版](https://github.com/wangmiao-awa/Lottery/releases/latest) · [全部发行版](https://github.com/wangmiao-awa/Lottery/releases)
+**当前版本：1.0.9** · [下载绿色版](https://github.com/wangmiao-awa/Lottery/releases/latest) · [全部发行版](https://github.com/wangmiao-awa/Lottery/releases)
 
 ---
 
@@ -30,13 +30,19 @@ Windows 桌面抽奖 / 点名程序。转盘式交互，面向 45–60 人（实
 | **视窗环转盘** | 22 槽位，底部隐藏区换名，几百人也能看清 |
 | **ProMax 动效** | 普通停转、补转、贴边、假停冲刺、绕整圈回位、原地换名、特殊指针，七种效果按随机顺序轮播 |
 | **全屏喜报** | 红金报幕 + 彩纸，显示姓名、抽次与校验摘要 |
-| **界面皮肤** | 星轨点名 / 观测终端，开发版另含终末地（Endfield） |
+| **界面皮肤** | 星轨点名、观测终端（P.R.T.S.）、终末地（Endfield） |
 | **统计面板** | 每人的累计抽中次数、占比与最近抽中时间，可排序、导出、单独清零 |
 | **人员管理** | 结构化列表、搜索、权重、在场开关，支持 Excel / txt / CSV 批量导入 |
 | **绿色免安装** | 解压即用，共享一份 Electron 运行时 |
 | **OTA + 离线更新** | GitHub Releases，ECDSA 签名校验，失败自动回滚 |
 
-### 终末地皮肤（开发版）
+### 观测终端皮肤
+
+在「控制台 → 外观」选择「观测终端 · P.R.T.S.」。左侧导航可打开人员统计、控制台、全屏和重置，窄屏下导航移到底部。用状态栏按钮切换昼夜。外观面板还可调整界面材质、背景粒子强度和最新记录的声振粒子、流线或电弧动效。
+
+导航轨、设施卡、双层城市剪影和记录动效改编自 [ash-qw/dsh-theme-prts](https://github.com/ash-qw/dsh-theme-prts/tree/94cb266e84deed9934bc09130ddd485bd383d0a3) 的 MIT 授权代码。未包含上游的游戏角色图、阵营徽记和光标素材。
+
+### 终末地皮肤
 
 在「控制台 → 外观 → 界面皮肤」选择「终末地 · Endfield」。支持谷地黄、武陵青、重燃赤、浸蓝、基石蓝，以及深色模式和圆角。等高线可自动运动、静止或关闭，帧率与速度可以独立调节。启动动画和揭晓时的雷霆大字均可点按或按 Esc 跳过。开启全屏喜报时优先显示喜报。
 
@@ -79,7 +85,7 @@ node --experimental-strip-types scripts/verify-draw.ts <记录.json>
 3. 把旧目录的 `data/` 复制到新目录
 4. 确认无误后可自行删除旧目录回收空间
 
-已装 1.0.8 之后，后续更新可走应用内「检查更新」（OTA 约 120 KB）。
+已装 1.0.9 之后，后续更新可走应用内「检查更新」（OTA 约 120 KB）。
 
 ---
 
@@ -100,6 +106,7 @@ npm test        # 单元测试
 npm run verify  # 离线复算一条抽奖记录
 npm run build   # 构建主进程 + 渲染层
 npm run verify:endfield  # 构建后运行终末地触控和换肤验收，使用虚构名单
+npm run verify:terminal  # 构建后运行观测终端动作与日夜模式验收
 npm run dev     # Vite dev server + Electron 热加载
 npm run typecheck
 ```

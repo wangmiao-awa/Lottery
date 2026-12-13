@@ -18,7 +18,9 @@ directory and https://github.com/ymh0000123/dsh-theme-endfield.
 The Endfield names, branding and related visual references belong to their
 respective rights holders. This is an unofficial adaptation.
 
-The Observation Terminal skin adapts MIT-licensed code from dsh-theme-prts.
-Its original notice is included in terminal-motion.js.
+The Observation Terminal skin adapts MIT-licensed code from dsh-theme-prts at
+74b7a200dfa51d53e25c803e0ee1f1750a688114 and 94cb266e84deed9934bc09130ddd485bd383d0a3.
+Source: https://github.com/ash-qw/dsh-theme-prts
+The original copyright and MIT license are included in terminal-motion.js.
 
 Bundled runtime dependencies retain their respective notices and licenses.

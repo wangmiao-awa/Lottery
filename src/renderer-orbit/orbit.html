@@ -2632,6 +2632,7 @@ button:focus {
 }
 </style>
 <link rel="stylesheet" href="./terminal.css">
+<link rel="stylesheet" href="./terminal-panels.css">
 <link rel="stylesheet" href="./endfield/theme.css">
 <link rel="stylesheet" href="./endfield/sequence.css">
 </head>
@@ -2650,8 +2651,17 @@ button:focus {
 
   <header class="topbar">
     <h1 class="ef-title"><i aria-hidden="true"></i>ENDFIELD <span>终末地</span></h1>
-    <h1 class="terminal-title">抽奖观测终端</h1>
+    <h1 class="terminal-title"><b>P.R.T.S.</b> 观测终端</h1>
+    <div class="prts-only prts-state">
+      <span id="prtsState">就绪</span>
+      <button id="prtsScheme" type="button" title="切换日间与夜间模式" aria-label="切换日间与夜间模式">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></svg>
+      </button>
+    </div>
     <div class="actions">
+      <div class="prts-only prts-rail-brand" aria-hidden="true">
+        <svg viewBox="0 0 40 40"><path d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 14 26 20 20 26 14 20Z" fill="var(--prts-yellow)"/></svg>
+      </div>
       <button class="ctrl" id="consoleBtn" type="button" title="控制台（需动态口令）">
         <span class="ctrl-icon" aria-hidden="true">⚙</span><span class="ctrl-label">控制台</span>
       </button>
@@ -2669,9 +2679,11 @@ button:focus {
 
   <main class="main" id="main">
     <div class="wheel-area" id="wheelArea">
+      <div class="prts-only prts-skyline" aria-hidden="true"></div>
       <div class="name-drift" id="nameDrift" aria-hidden="true"></div>
       <div class="vertical-copy" aria-hidden="true">48 STARS · ONE ANSWER</div>
       <div class="wheel-zone" id="wheelZone">
+        <div class="prts-only prts-dial" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div class="wheel-glow" aria-hidden="true"></div>
         <div class="orbit-ring" aria-hidden="true"></div>
         <div class="orbit-ring outer-dash" aria-hidden="true"></div>
@@ -2689,6 +2701,7 @@ button:focus {
           <div class="hub-halo" aria-hidden="true"></div>
           <div class="hub" id="hub">
             <div class="hub-inner">
+              <span class="prts-only prts-hub-state" aria-hidden="true"></span>
               <div class="hub-kicker" id="hubKicker" style="display:none">STAR ORBIT <span class="dot"></span> READY</div>
               <div class="hub-name is-symbol" id="hubName">抽</div>
               <div class="hub-number" id="hubNumber">48 位同学 · 全员等概率</div>
@@ -2708,6 +2721,7 @@ button:focus {
     </div>
 
     <aside class="side-panel" aria-label="抽取控制面板">
+      <div class="prts-only prts-register"><span>行动总览</span><small>OVERVIEW</small></div>
       <div class="side-kicker"><span class="live-dot"></span>ROUND RECORDS · 本轮</div>
       <div class="side-heading">
         本轮记录
@@ -2750,7 +2764,7 @@ button:focus {
       </button>
       <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 模式与权重在控制台调整</p>
       <!-- ★ 版本标记（OTA 验证用：升级后这里会变） -->
-      <div class="side-version" id="sideVersion">v1.0.8</div>
+      <div class="side-version" id="sideVersion">v1.0.9</div>
       <div class="side-foot"><span class="fair-dot"></span><span id="fairness">全员等概率 · 可验证</span><span class="fair-dot"></span></div>
     </aside>
 
@@ -2905,7 +2919,7 @@ button:focus {
             <label class="mode-opt-label" for="skinSelect">界面皮肤</label>
             <select class="skin-select" id="skinSelect">
               <option value="starorbit">星轨点名</option>
-              <option value="terminal">观测终端</option>
+              <option value="terminal">观测终端 · P.R.T.S.</option>
               <option value="endfield">终末地 · Endfield</option>
             </select>
           </div>
@@ -2928,6 +2942,12 @@ button:focus {
               <label><input type="checkbox" data-ef="thunder">雷霆大字</label>
             </div>
             <span class="mode-opt-sub">开启全屏喜报时，揭晓优先显示喜报。</span>
+          </div>
+          <div id="prtsOptions" class="prts-only mode-opt">
+            <label>界面模式<select class="skin-select" data-prts-option="scheme"><option value="dark">夜间</option><option value="light">日间</option></select></label>
+            <label>界面材质<select class="skin-select" data-prts-option="glass"><option value="standard">标准</option><option value="soft">柔和</option><option value="clear">通透</option><option value="off">不透明</option></select></label>
+            <label>最新记录动效<select class="skin-select" data-prts-option="effect"><option value="resonance">声振粒子</option><option value="lifeline">流线</option><option value="electricity">电弧脉冲</option><option value="off">关闭</option></select></label>
+            <label><input type="checkbox" data-prts-option="boot" checked> 启动动画</label>
           </div>
           <div class="mode-opt terminal-particle-option">
             <label class="mode-opt-label" for="particleIntensity">背景粒子强度</label>
@@ -3058,9 +3078,9 @@ button:focus {
   <div class="terminal-boot-scan" aria-hidden="true"></div>
   <i class="terminal-boot-cut" aria-hidden="true"></i>
   <i class="terminal-boot-cut" aria-hidden="true"></i>
-  <header class="terminal-boot-header">抽奖观测终端</header>
+  <header class="terminal-boot-header">P.R.T.S.　/　观测终端</header>
   <div class="terminal-boot-core">
-    <div class="terminal-boot-frame" aria-hidden="true"><span class="terminal-boot-mark">抽</span></div>
+    <div class="terminal-boot-frame" aria-hidden="true"><span class="terminal-boot-mark">P.R.T.S.</span></div>
     <div class="terminal-boot-status" role="status">初始化</div>
   </div>
   <footer class="terminal-boot-progress" aria-hidden="true">
@@ -3074,6 +3094,8 @@ button:focus {
 <script src="../orbit/domain-bundle.js"></script>
 <!-- 音频引擎（M3）：window.LotteryAudio = { TickEngine, ... } -->
 <script src="../orbit/audio-bundle.js"></script>
+<script src="./terminal-facility.js"></script>
+<script src="./terminal-record.js"></script>
 <script src="./terminal-motion.js"></script>
 <script src="./endfield/contour.js"></script>
 <script src="./endfield/sequence.js"></script>
@@ -3597,6 +3619,7 @@ button:focus {
     var h = wheelArea.clientHeight || window.innerHeight;
     var heightRatio = app.dataset.skin === "starorbit" ? 0.93 : 0.84;
     var s = Math.min(h * heightRatio, w * 0.90, 880) * wheelScale;
+    if (app.dataset.skin === "terminal") { s = Math.min(s, w * 0.90, h * 0.89); }
     s = Math.max(220, Math.floor(s));
     state.wheelSize = s;
     layoutNameDrift(w, h, s);
@@ -3846,7 +3869,7 @@ button:focus {
         var last = state.history[state.history.length - 1];
         sideStatus.textContent = "最近一次 · " + last.name + " · 第 " + last.order + " 抽";
       } else {
-        sideStatus.textContent = app.dataset.skin === "endfield" ? "准备就绪 · 按下按钮开始" : "等待星轨启动 · 按下按钮开始";
+        sideStatus.textContent = app.dataset.skin === "starorbit" ? "等待星轨启动 · 按下按钮开始" : "准备就绪 · 按下按钮开始";
       }
       if (domainMode !== "single" && remaining === 0 && state.history.length > 0) {
         sideStatus.textContent = "本轮全部抽到 · 可开启新一轮";
@@ -3854,6 +3877,9 @@ button:focus {
     }
   }
   function updateStartButton() {
+    if (app.dataset.skin === "terminal") {
+      setText(byId("prtsState"), state.slowing ? "等待揭晓" : state.spinning ? "抽取中" : state.history.length ? "已揭晓" : "就绪");
+    }
     var enabledCount = 0;
     for (var i = 0; i < domainPeople.length; i += 1) {
       if (domainPeople[i].enabled) { enabledCount += 1; }
@@ -3897,7 +3923,7 @@ button:focus {
     hubKicker.innerHTML = 'STAR ORBIT <span class="dot"></span> READY';
     hubName.className = "hub-name is-symbol";
     setText(hubName, "抽");
-    setText(hubNumber, STUDENTS.length + " 位同学 · 全员等概率");
+    setText(hubNumber, STUDENTS.length + " 人在场");
     setText(hubCaption, "点亮星轨，看看今天是谁");
     removeClass(hub, "is-spinning");
     removeClass(hub, "is-winner");
@@ -4540,7 +4566,7 @@ button:focus {
     }
     // §k：旋转期间盘面名字乱码化，中心枢纽保持真实名
     startScramble();
-    setText(sideStatus, app.dataset.skin === "endfield" ? "转盘运行中 · 点击停止抽取" : "星轨转动中 · 点击“停止抽取”开始减速");
+    setText(sideStatus, app.dataset.skin === "starorbit" ? "星轨转动中 · 点击“停止抽取”开始减速" : "转盘运行中 · 点击停止抽取");
     setText(liveRegion, "转盘已开始，点击停止后减速三秒揭晓");
     /*
      * ★ 开始提示音属于「转动音效」：必须检查 tickSoundOn。
@@ -5874,6 +5900,7 @@ button:focus {
   on(weightSaveBtn, "click", applyWeights);
   on(modeApplyBtn, "click", applyMode);
   var skinSelect = byId("skinSelect");
+  window.LotteryTerminalEffects.init(function () { showToast("观测终端设置保存失败"); });
   window.LotteryEndfield.init(function () { showToast("终末地设置保存失败"); });
   var particleSlider = byId("particleIntensity");
   function previewParticleIntensity() {
@@ -5904,6 +5931,7 @@ button:focus {
     if (changed) {
       window.LotteryEndfield.sync(!state.spinning);
       updateStats();
+      updateStartButton();
     }
     return skin;
   }
@@ -6198,6 +6226,7 @@ button:focus {
           particleSlider.value = String(intensity);
           previewParticleIntensity();
         }
+        window.LotteryTerminalEffects.restore(s.settings.terminal);
         window.LotteryEndfield.restore(s.settings.endfield);
         applySkin(s.settings.skin);
         state.promax = s.settings.promax === true;

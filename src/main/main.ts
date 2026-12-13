@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path'
 
 import { buildPaths, resolveRoot, type Paths } from '../app/paths.ts'
 import { endfieldOptions } from '../app/endfield.ts'
+import { terminalOptions } from '../app/terminal.ts'
 import { checkUpdate, downloadUpdate, setFetchImpl } from '../app/updater.ts'
 
 /**
@@ -343,6 +344,7 @@ function registerIpc(): void {
     const out: Record<string, unknown> = {}
     for (const k of allowed) if (k in o) out[k] = o[k]
     if ('endfield' in o) out.endfield = endfieldOptions(o.endfield)
+    if ('terminal' in o) out.terminal = terminalOptions(o.terminal)
     if (typeof out.volume !== 'undefined' && (typeof out.volume !== 'number' || out.volume < 0 || out.volume > 1)) {
       throw new Error('volume 必须在 0–1')
     }
