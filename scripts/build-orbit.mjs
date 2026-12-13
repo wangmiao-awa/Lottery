@@ -56,6 +56,11 @@ copyFileSync('src/renderer-orbit/orbit.html', join(rendererDir, 'index.html'))
 for (const asset of ['terminal.css', 'terminal-motion.js']) {
   copyFileSync(join('src/renderer-orbit', asset), join(rendererDir, asset))
 }
+const endfieldDir = join(rendererDir, 'endfield')
+mkdirSync(endfieldDir, { recursive: true })
+for (const asset of ['LICENSE', 'EndfieldByButan.ttf', 'theme.css', 'theme.js', 'contour.js', 'sequence.js', 'sequence.css']) {
+  copyFileSync(join('src/renderer-orbit/endfield', asset), join(endfieldDir, asset))
+}
 
 const size = statSync(join(rendererDir, 'index.html')).size
 console.log(`  index.html ${(size / 1024).toFixed(1)} KB`)

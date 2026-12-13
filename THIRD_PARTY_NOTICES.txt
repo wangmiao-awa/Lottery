@@ -1,0 +1,24 @@
+Lottery © 2026 wangmiao-awa
+
+Lottery's original material in this version is licensed under Creative Commons
+Attribution-NonCommercial 4.0 International (CC BY-NC 4.0). See LICENSE or
+https://creativecommons.org/licenses/by-nc/4.0/. Previous releases are available
+under the terms that accompanied them.
+
+EndfieldByButan.ttf by 罗醭坦 (lhclbt / Bilibili @罗醭坦)
+Source: https://github.com/lhclbt/Endfield_Font
+License: CC BY-NC 4.0, https://creativecommons.org/licenses/by-nc/4.0/
+The bundled font is an unmodified copy. It renders the caption in the Endfield
+winner animation. The font is based on fictional writing from Arknights and
+Arknights: Endfield by Hypergryph.
+
+The Endfield skin adapts MIT-licensed code by ymh0000123 from dsh-theme-endfield
+(c7868c2870f0677f743f0a1825ef5f5b5e2e55a5). See the LICENSE in its endfield
+directory and https://github.com/ymh0000123/dsh-theme-endfield.
+The Endfield names, branding and related visual references belong to their
+respective rights holders. This is an unofficial adaptation.
+
+The Observation Terminal skin adapts MIT-licensed code from dsh-theme-prts.
+Its original notice is included in terminal-motion.js.
+
+Bundled runtime dependencies retain their respective notices and licenses.

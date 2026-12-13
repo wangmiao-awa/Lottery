@@ -4,7 +4,7 @@
 
 Windows 桌面抽奖 / 点名程序。转盘式交互，面向 45–60 人（实测可跑到 300 人），支持单次 / 窗口 / 永久三种模式。绿色免安装，数据随文件夹走。
 
-**当前版本：1.0.5** · [下载绿色版](https://github.com/wangmiao-awa/Lottery/releases/latest) · [全部发行版](https://github.com/wangmiao-awa/Lottery/releases)
+**当前版本：1.0.6** · [下载绿色版](https://github.com/wangmiao-awa/Lottery/releases/latest) · [全部发行版](https://github.com/wangmiao-awa/Lottery/releases)
 
 ---
 
@@ -30,11 +30,19 @@ Windows 桌面抽奖 / 点名程序。转盘式交互，面向 45–60 人（实
 | **视窗环转盘** | 22 槽位，底部隐藏区换名，几百人也能看清 |
 | **ProMax 动效** | 补转 / 贴边揭晓 / 假停再转，三种演出等概率随机 |
 | **全屏喜报** | 红金报幕 + 彩纸，显示姓名、抽次与校验摘要 |
-| **双皮肤** | 星轨点名 / 观测终端，控制台一键切换 |
+| **界面皮肤** | 星轨点名 / 观测终端，开发版另含终末地（Endfield） |
 | **统计面板** | 每人的累计抽中次数、占比与最近抽中时间，可排序、导出、单独清零 |
 | **人员管理** | 结构化列表、搜索、权重、在场开关，支持 Excel / txt / CSV 批量导入 |
 | **绿色免安装** | 解压即用，共享一份 Electron 运行时 |
 | **OTA + 离线更新** | GitHub Releases，ECDSA 签名校验，失败自动回滚 |
+
+### 终末地皮肤（开发版）
+
+在「控制台 → 外观 → 界面皮肤」选择「终末地 · Endfield」。支持谷地黄、武陵青、重燃赤、浸蓝、基石蓝，以及深色模式和圆角。等高线可自动运动、静止或关闭，帧率与速度可以独立调节。启动动画和揭晓时的雷霆大字均可点按或按 Esc 跳过。开启全屏喜报时优先显示喜报。
+
+首次选用时默认深色谷地黄，取消「深色模式」即可切回奶油纸底。「雷霆大字」下方的落款使用罗醭坦制作的萨卡兹字体 EndfieldByButan。字体随程序离线分发，中奖姓名正文仍使用系统字体。[字体来源与许可](https://github.com/lhclbt/Endfield_Font)
+
+视觉样式、动态等高线和动画移植自 [ymh0000123/dsh-theme-endfield](https://github.com/ymh0000123/dsh-theme-endfield/tree/c7868c2870f0677f743f0a1825ef5f5b5e2e55a5)，上游原创代码采用 [MIT 许可](src/renderer-orbit/endfield/LICENSE)。名称、字标和相关视觉的权利归原权利方。[上游素材归属](https://github.com/ymh0000123/dsh-theme-endfield#素材归属)
 
 ### 三种模式的区别
 
@@ -71,7 +79,7 @@ node --experimental-strip-types scripts/verify-draw.ts <记录.json>
 3. 把旧目录的 `data/` 复制到新目录
 4. 确认无误后可自行删除旧目录回收空间
 
-已装 1.0.5 之后，后续更新可走应用内「检查更新」（OTA 约 90 KB）。
+已装 1.0.6 之后，后续更新可走应用内「检查更新」（OTA 约 120 KB）。
 
 ---
 
@@ -88,9 +96,10 @@ node --experimental-strip-types scripts/verify-draw.ts <记录.json>
 ### 常用命令
 
 ```bash
-npm test        # 259 项自动化测试
+npm test        # 单元测试
 npm run verify  # 离线复算一条抽奖记录
 npm run build   # 构建主进程 + 渲染层
+npm run verify:endfield  # 构建后运行终末地触控和换肤验收，使用虚构名单
 npm run dev     # Vite dev server + Electron 热加载
 npm run typecheck
 ```
@@ -124,10 +133,10 @@ Lottery/
     render/wheel/        # 转盘几何、队列、曲线、ProMax 时间轴
     main/                # Electron 主进程（薄，仅窗口 + IPC 白名单）
     preload/             # contextBridge 白名单
-    renderer-orbit/      # 演出层：星轨 / 观测终端两套皮肤
+    renderer-orbit/      # 演出层：星轨 / 观测终端 / 终末地
     Launcher/            # C# .NET NativeAOT 启动器
   scripts/               # 构建、打包、签名、验证脚本
-  tests/                 # 259 项自动化测试
+  tests/                 # 自动化测试
   data.sample/           # 空模板（真实数据不入库）
   DESIGN.md              # 完整设计文档
 ```
@@ -176,4 +185,6 @@ Lottery/
 
 ## 许可证
 
-[MIT License](./LICENSE) © 2026 wangmiao-awa
+Lottery 自有代码和文档采用 **CC BY-NC 4.0（署名－非商业性使用 4.0 国际）**，© 2026 wangmiao-awa。此前发布版本的授权以各版本附带的许可为准。[许可全文](./LICENSE)
+
+萨卡兹字体由罗醭坦另行按 CC BY-NC 4.0 授权。主题移植代码和第三方依赖沿用各自的许可。[第三方声明](./THIRD_PARTY_NOTICES.txt)

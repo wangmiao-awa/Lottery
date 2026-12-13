@@ -2592,11 +2592,14 @@ button:focus {
 }
 </style>
 <link rel="stylesheet" href="./terminal.css">
+<link rel="stylesheet" href="./endfield/theme.css">
+<link rel="stylesheet" href="./endfield/sequence.css">
 </head>
 <body>
 <div class="app" id="app" data-skin="starorbit">
   <div class="sky" aria-hidden="true">
     <div class="terminal-terrain" hidden></div>
+    <canvas id="endfieldContour" hidden></canvas>
     <div class="nebula nebula-a"></div>
     <div class="nebula nebula-b"></div>
     <div class="starfield" id="starfield"></div>
@@ -2606,6 +2609,7 @@ button:focus {
   </div>
 
   <header class="topbar">
+    <h1 class="ef-title"><i aria-hidden="true"></i>ENDFIELD <span>终末地</span></h1>
     <h1 class="terminal-title">抽奖观测终端</h1>
     <div class="actions">
       <button class="ctrl" id="consoleBtn" type="button" title="控制台（需动态口令）">
@@ -2634,6 +2638,7 @@ button:focus {
         <div class="orbit-ring inner-dash" aria-hidden="true"></div>
         <div class="orbit-dot" aria-hidden="true"></div>
         <div class="orbit-dot dot-b" aria-hidden="true"></div>
+        <div data-endfield-watermark aria-hidden="true"></div>
         <div class="top-beam" aria-hidden="true"></div>
         <div class="wheel" id="wheel">
           <div class="wheel-art" id="wheelArt" aria-hidden="true"></div>
@@ -2704,7 +2709,7 @@ button:focus {
       </button>
       <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 模式与权重在控制台调整</p>
       <!-- ★ 版本标记（OTA 验证用：升级后这里会变） -->
-      <div class="side-version" id="sideVersion">v1.0.5</div>
+      <div class="side-version" id="sideVersion">v1.0.6</div>
       <div class="side-foot"><span class="fair-dot"></span><span id="fairness">全员等概率 · 可验证</span><span class="fair-dot"></span></div>
     </aside>
 
@@ -2860,7 +2865,28 @@ button:focus {
             <select class="skin-select" id="skinSelect">
               <option value="starorbit">星轨点名</option>
               <option value="terminal">观测终端</option>
+              <option value="endfield">终末地 · Endfield</option>
             </select>
+          </div>
+          <div id="endfieldOptions" class="mode-opt">
+            <div class="ef-fields">
+              <label>主题配色<select data-ef="palette" class="skin-select">
+                <option value="valley">谷地黄</option><option value="wuling">武陵青</option>
+                <option value="ember">重燃赤</option><option value="abyss">浸蓝</option>
+                <option value="foundation">基石蓝</option>
+              </select></label>
+              <label><input type="checkbox" data-ef="dark">深色模式</label>
+              <label><input type="checkbox" data-ef="rounded">圆角</label>
+              <label>等高线<select data-ef="contour" class="skin-select">
+                <option value="animated">动态</option><option value="static">静态</option><option value="off">关闭</option>
+              </select></label>
+              <label>帧率<select data-ef="fps" class="skin-select"><option>24</option><option>60</option><option>120</option></select></label>
+              <label>速度<select data-ef="speed" class="skin-select"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+              <label><input type="checkbox" data-ef="watermark">背景水印</label>
+              <label><input type="checkbox" data-ef="boot">启动动画</label>
+              <label><input type="checkbox" data-ef="thunder">雷霆大字</label>
+            </div>
+            <span class="mode-opt-sub">开启全屏喜报时，揭晓优先显示喜报。</span>
           </div>
           <div class="mode-opt terminal-particle-option">
             <label class="mode-opt-label" for="particleIntensity">背景粒子强度</label>
@@ -3008,6 +3034,9 @@ button:focus {
 <!-- 音频引擎（M3）：window.LotteryAudio = { TickEngine, ... } -->
 <script src="../orbit/audio-bundle.js"></script>
 <script src="./terminal-motion.js"></script>
+<script src="./endfield/contour.js"></script>
+<script src="./endfield/sequence.js"></script>
+<script src="./endfield/theme.js"></script>
 <!-- Excel 导入：xlsx-lite（零依赖，已打进 domain-bundle，省 245KB） -->
 <!-- 控制台逻辑层（M4）：口令门 + CSV（打包进 domain-bundle 的 LotteryDomain） -->
 <script>
@@ -3523,7 +3552,7 @@ button:focus {
     if (!wheelArea || !wheelZone) { return; }
     var w = wheelArea.clientWidth || window.innerWidth;
     var h = wheelArea.clientHeight || window.innerHeight;
-    var heightRatio = app.getAttribute("data-skin") === "terminal" ? 0.84 : 0.93;
+    var heightRatio = app.dataset.skin === "starorbit" ? 0.93 : 0.84;
     var s = Math.min(h * heightRatio, w * 0.90, 880) * wheelScale;
     s = Math.max(220, Math.floor(s));
     state.wheelSize = s;
@@ -3774,7 +3803,7 @@ button:focus {
         var last = state.history[state.history.length - 1];
         sideStatus.textContent = "最近一次 · " + last.name + " · 第 " + last.order + " 抽";
       } else {
-        sideStatus.textContent = "等待星轨启动 · 按下按钮开始";
+        sideStatus.textContent = app.dataset.skin === "endfield" ? "准备就绪 · 按下按钮开始" : "等待星轨启动 · 按下按钮开始";
       }
       if (domainMode !== "single" && remaining === 0 && state.history.length > 0) {
         sideStatus.textContent = "本轮全部抽到 · 可开启新一轮";
@@ -4110,6 +4139,7 @@ button:focus {
       record: record
     };
     persistedRecords.push(entry);
+    renderRecords();
     // ★ 正式落盘由两阶段提交承担（stopDraw→pending / finishDraw→confirm），
     // 这里不再重复调用 —— 旧占位调用无 phase 字段，会触发主进程 phase 校验错误
     return entry;
@@ -4337,6 +4367,7 @@ button:focus {
 
   function launchDraw() {
     if (state.spinning || state.modalOpen || statsOpen || byId("celebration").open) { return; }
+    if (app.dataset.skin === "endfield") { window.EndfieldSequence.stop(); }
 
     // 保证“每次点击都能抽”：不重复模式抽满后自动开启新一轮。
     if (state.noRepeat) {
@@ -4419,7 +4450,7 @@ button:focus {
     }
     // §k：旋转期间盘面名字乱码化，中心枢纽保持真实名
     startScramble();
-    setText(sideStatus, "星轨转动中 · 点击“停止抽取”开始减速");
+    setText(sideStatus, app.dataset.skin === "endfield" ? "转盘运行中 · 点击停止抽取" : "星轨转动中 · 点击“停止抽取”开始减速");
     setText(liveRegion, "转盘已开始，点击停止后减速三秒揭晓");
     /*
      * ★ 开始提示音属于「转动音效」：必须检查 tickSoundOn。
@@ -4635,6 +4666,8 @@ button:focus {
     playWinSound();
     if (session.celebrate) {
       showCelebration(winner.name, order, drawn.record, session.reducedMotion);
+    } else if (app.dataset.skin === "endfield") {
+      window.LotteryEndfield.reveal(winner.name);
     } else if (!session.reducedMotion) {
       spawnConfetti();
     }
@@ -5740,6 +5773,7 @@ button:focus {
   on(weightSaveBtn, "click", applyWeights);
   on(modeApplyBtn, "click", applyMode);
   var skinSelect = byId("skinSelect");
+  window.LotteryEndfield.init(function () { showToast("终末地设置保存失败"); });
   var particleSlider = byId("particleIntensity");
   function previewParticleIntensity() {
     var value = particleSlider.valueAsNumber;
@@ -5755,7 +5789,7 @@ button:focus {
       .catch(function () { showToast("粒子强度保存失败"); });
   });
   function applySkin(value) {
-    var skin = value === "terminal" ? "terminal" : "starorbit";
+    var skin = value === "terminal" || value === "endfield" ? value : "starorbit";
     var changed = app.getAttribute("data-skin") !== skin;
     app.setAttribute("data-skin", skin);
     skinSelect.value = skin;
@@ -5765,6 +5799,10 @@ button:focus {
       effects.useLatestRecord(recordList.querySelector(".record-item"));
       effects.syncMotion();
       if (skin === "terminal" && !state.spinning) { effects.playStartup(); }
+    }
+    if (changed) {
+      window.LotteryEndfield.sync(!state.spinning);
+      updateStats();
     }
     return skin;
   }
@@ -6059,6 +6097,7 @@ button:focus {
           particleSlider.value = String(intensity);
           previewParticleIntensity();
         }
+        window.LotteryEndfield.restore(s.settings.endfield);
         applySkin(s.settings.skin);
         state.promax = s.settings.promax === true;
         state.celebrate = s.settings.celebrate === true;

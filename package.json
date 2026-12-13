@@ -1,9 +1,9 @@
 {
   "name": "lottery",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "CC-BY-NC-4.0",
   "author": "wangmiao-awa",
   "description": "抽奖软件 — 真随机、可验证、单次不重复",
   "engines": {
@@ -15,7 +15,8 @@
     "verify:m7": "node scripts/verify-m7-projection.mjs && node scripts/verify-m7-crash.mjs 20 && node scripts/bench-m7.mjs 500",
     "bench": "node scripts/bench-m7.mjs",
     "build:main": "node scripts/build-main.mjs",
-    "build:renderer": "vite build",
+    "build:renderer": "node scripts/build-orbit.mjs",
+    "verify:endfield": "electron scripts/verify-endfield.cjs",
     "build": "npm run build:main && npm run build:renderer",
     "start": "npm run build && node scripts/start.mjs",
     "dev": "node scripts/dev.mjs",

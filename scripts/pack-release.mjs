@@ -41,8 +41,9 @@ import { execFileSync } from 'node:child_process'
 const argv = process.argv.slice(2)
 const otaOnly = argv.includes('--ota-only')
 const fullOnly = argv.includes('--full-only')
-const version = argv.find((a) => /^\d+\.\d+\.\d+/.test(a))
-  ?? JSON.parse(readFileSync('package.json', 'utf8')).version
+const appPackage = JSON.parse(readFileSync('package.json', 'utf8'))
+const version = argv.find((a) => /^\d+\.\d+\.\d+/.test(a)) ?? appPackage.version
+const licenseFiles = ['LICENSE', 'THIRD_PARTY_NOTICES.txt']
 
 const RELEASE = 'release'
 const APP_STAGE = join(RELEASE, 'app', version)
@@ -85,12 +86,14 @@ for (const [src, dst] of APP_ITEMS) {
     filter: (s) => !EXCLUDE.has(s.slice(s.lastIndexOf('.'))),
   })
 }
+for (const file of licenseFiles) copyFileSync(file, join(APP_STAGE, file))
 
 // package.json：Electron 靠它定位入口（main 字段）
 writeFileSync(join(APP_STAGE, 'package.json'), JSON.stringify({
   name: 'lottery',
   version,
   main: 'main/main.cjs',
+  license: appPackage.license,
 }, null, 2) + '\n', 'utf8')
 
 // ── 3. integrity.json ──
@@ -161,6 +164,7 @@ if (!otaOnly) {
 
   // ② 应用代码
   cpSync(APP_STAGE, join(fullStage, 'app', version), { recursive: true })
+  for (const file of licenseFiles) copyFileSync(file, join(fullStage, file))
 
   // ③ Electron 运行时（electron-builder 精简版）
   const runtime = ensureElectronRuntime()
