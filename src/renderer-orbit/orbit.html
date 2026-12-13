@@ -2774,6 +2774,36 @@ button:focus {
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="sr-only" id="liveRegion" aria-live="polite"></div>
 
+  <!--
+    ★ 人员编辑弹窗必须挂在 #app 直属层级，不能嵌在控制台卡片里。
+      .console-card 带 transform，会让内部 position:fixed 的遮罩
+      以卡片为包含块，覆盖范围缩到卡片大小（实测遮罩 558×479，
+      视口 1586×851），点遮罩外侧关不掉，看起来像卡死。
+  -->
+  <div class="modal-mask" id="personMask" aria-hidden="true">
+    <div class="console-card person-card" role="dialog" aria-modal="true">
+      <div class="console-head">
+        <div>
+          <div class="console-kicker">PEOPLE · 人员</div>
+          <h3 class="console-title" id="personDlgTitle">添加人员</h3>
+        </div>
+        <button class="console-close" id="personDlgClose" type="button">✕</button>
+      </div>
+      <div class="gate-row" style="margin-bottom:12px">
+        <input class="gate-input person-name" id="personNameInput" type="text" maxlength="20" placeholder="姓名" autocomplete="off">
+      </div>
+      <div class="gate-row" style="margin-bottom:12px">
+        <span class="pane-note" style="align-self:center">权重</span>
+        <input class="gate-input person-weight" id="personWeightInput" type="number" min="1" max="100" value="1">
+        <label class="mode-opt-label" style="align-self:center;white-space:nowrap"><input type="checkbox" id="personEnabledInput" checked> 在场</label>
+      </div>
+      <div class="modal-actions">
+        <button class="modal-btn ghost" id="personDlgCancel" type="button">取消</button>
+        <button class="modal-btn gold" id="personDlgSave" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ═══════════ M4 控制台（口令门 + 五面板） ═══════════ -->
   <div class="modal-mask" id="consoleMask" aria-hidden="true">
     <div class="console-card" role="dialog" aria-modal="true" aria-labelledby="consoleTitle">
@@ -2827,31 +2857,6 @@ button:focus {
           </div>
           <div class="pane-msg" id="peopleMsg"></div>
         </section>
-
-        <!-- 添加/编辑弹窗（复用 modal-mask 风格，独立实例） -->
-        <div class="modal-mask" id="personMask" aria-hidden="true">
-          <div class="console-card person-card" role="dialog" aria-modal="true">
-            <div class="console-head">
-              <div>
-                <div class="console-kicker">PEOPLE · 人员</div>
-                <h3 class="console-title" id="personDlgTitle">添加人员</h3>
-              </div>
-              <button class="console-close" id="personDlgClose" type="button">✕</button>
-            </div>
-            <div class="gate-row" style="margin-bottom:12px">
-              <input class="gate-input person-name" id="personNameInput" type="text" maxlength="20" placeholder="姓名" autocomplete="off">
-            </div>
-            <div class="gate-row" style="margin-bottom:12px">
-              <span class="pane-note" style="align-self:center">权重</span>
-              <input class="gate-input person-weight" id="personWeightInput" type="number" min="1" max="100" value="1">
-              <label class="mode-opt-label" style="align-self:center;white-space:nowrap"><input type="checkbox" id="personEnabledInput" checked> 在场</label>
-            </div>
-            <div class="modal-actions">
-              <button class="modal-btn ghost" id="personDlgCancel" type="button">取消</button>
-              <button class="modal-btn gold" id="personDlgSave" type="button">保存</button>
-            </div>
-          </div>
-        </div>
 
         <section class="pane" data-pane="weights">
           <p class="pane-note">每人权重 1–100。扇区等大，权重只影响概率。</p>
@@ -5469,6 +5474,10 @@ button:focus {
   }
   on(byId("personDlgClose"), "click", closePersonDlg);
   on(byId("personDlgCancel"), "click", closePersonDlg);
+  // 点遮罩外侧关闭：遮罩本来就是全屏的，点它等于点空白处。
+  on(personMask, "click", function (evt) {
+    if (evt && evt.target === personMask) { closePersonDlg(); }
+  });
   on(byId("personDlgSave"), "click", function () {
     var name = (personNameInput.value || "").trim();
     if (!name) { setMsg(peopleMsg, "姓名不能为空", "is-err"); return; }
