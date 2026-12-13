@@ -730,6 +730,46 @@ button:focus {
   background: linear-gradient(#fff0bf, #efbe5566);
   box-shadow: 0 0 9px #ffc966;
 }
+.promax-pointer {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none;
+  color: var(--terminal-cyan, var(--ef-status, #9ce9df));
+}
+.promax-pointer::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 12%;
+  width: clamp(17px, 2.4vw, 32px);
+  height: 13%;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 48%, 62% 35%, 62% 85%, 50% 100%, 38% 85%, 38% 35%, 0 48%);
+  animation: promaxPointerIn 540ms cubic-bezier(.15,.85,.26,1) both;
+}
+@keyframes promaxPointerIn {
+  from { opacity: 0; transform: translate(-50%, 125%) scale(.6); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
+.wheel-zone.is-special-pointer :is(.pointer, .top-beam) { visibility: hidden; }
+.wheel-zone .hub-name.is-promax-hidden {
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+.wheel-zone.is-replacing :is(.hub-name, .name[data-index="0"] .name-text) {
+  animation: promaxNameOut 220ms ease-in both;
+}
+.wheel-zone.is-promax-replaced :is(.hub-name, .name[data-index="0"] .name-text) {
+  animation: promaxNameIn 430ms cubic-bezier(.2,.8,.25,1) both;
+}
+@keyframes promaxNameOut {
+  to { opacity: 0; transform: translateY(-.35em) scale(.94); }
+}
+@keyframes promaxNameIn {
+  from { opacity: 0; transform: translateY(.35em) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
 .wheel-zone.is-spinning .top-beam {
   opacity: 0.74;
 }
@@ -2663,6 +2703,7 @@ button:focus {
           <div class="pointer-stem"></div>
           <div class="pointer-tip"></div>
         </div>
+        <div class="promax-pointer" id="promaxPointer" aria-hidden="true" hidden></div>
       </div>
     </div>
 
@@ -2709,7 +2750,7 @@ button:focus {
       </button>
       <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 模式与权重在控制台调整</p>
       <!-- ★ 版本标记（OTA 验证用：升级后这里会变） -->
-      <div class="side-version" id="sideVersion">v1.0.7</div>
+      <div class="side-version" id="sideVersion">v1.0.8</div>
       <div class="side-foot"><span class="fair-dot"></span><span id="fairness">全员等概率 · 可验证</span><span class="fair-dot"></span></div>
     </aside>
 
@@ -2899,7 +2940,7 @@ button:focus {
           </div>
           <div class="mode-opt">
             <label class="mode-opt-label"><input type="checkbox" id="promaxCheck"> ProMax 动效</label>
-            <span class="mode-opt-sub">等概率触发补转 1–2 格、贴边揭晓或假停后再转半圈至一圈。按 Esc 跳过</span>
+            <span class="mode-opt-sub">每种效果出现一次后，要等其余六种都出现才会重复。按 Esc 跳过。</span>
           </div>
           <div class="mode-opt">
             <label class="mode-opt-label"><input type="checkbox" id="celebrateCheck"> 揭晓时显示全屏喜报</label>
@@ -3301,6 +3342,8 @@ button:focus {
   var wheel = byId("wheel");
   var wheelArt = byId("wheelArt");
   var nameRing = byId("nameRing");
+  var wheelEdge = byId("wheelEdge");
+  var promaxPointer = byId("promaxPointer");
   var hub = byId("hub");
   var hubKicker = byId("hubKicker");
   var hubName = byId("hubName");
@@ -3827,7 +3870,8 @@ button:focus {
       addClass(startBtn, "is-stop");
       setText(startStar, "■");
     } else if (state.spinning) {
-      labelText = state.lastTiming && state.lastTiming.promaxVariant ? "等待揭晓" : "减速中";
+      var variant = state.lastTiming && state.lastTiming.promaxVariant;
+      labelText = variant && variant !== "normal" ? "等待揭晓" : "减速中";
       startBtn.disabled = true;
       startBtn.setAttribute("aria-busy", "true");
       startBtn.title = "按 Esc 跳过动画并揭晓";
@@ -4015,7 +4059,18 @@ button:focus {
     removeClass(wheelZone, "is-settled");
     removeClass(wheelZone, "is-slowing");
     removeClass(wheelZone, "is-paused");
-    byId("wheelEdge").hidden = true;
+    clearPromaxCue(false);
+  }
+
+  function clearPromaxCue(keepPointer) {
+    wheelEdge.hidden = true;
+    removeClass(wheelZone, "is-replacing");
+    removeClass(wheelZone, "is-promax-replaced");
+    removeClass(hubName, "is-promax-hidden");
+    if (!keepPointer) {
+      promaxPointer.hidden = true;
+      removeClass(wheelZone, "is-special-pointer");
+    }
   }
 
   /* ---------- toast ---------- */
@@ -4183,7 +4238,7 @@ button:focus {
   }
 
   function prepareResultQueue(winnerIndex, decoySlot, decoyIndex) {
-    putOrbitName(orbitQueue.slots, 0, winnerIndex);
+    if (decoySlot !== 0) { putOrbitName(orbitQueue.slots, 0, winnerIndex); }
     if (decoySlot !== null) { putOrbitName(orbitQueue.slots, decoySlot, decoyIndex); }
     orbitDecoySlot = decoySlot;
   }
@@ -4240,7 +4295,8 @@ button:focus {
        *    style.opacity，内联优先级高于类选择器，会把高亮整个盖掉
        *    （实测表现：窗口/永久模式抽中了，盘面却看不出谁被抽过）。
        */
-      if (hasClass(labels[k], "is-called")) { alpha *= 0.32; }
+      if (hasClass(labels[k], "is-winner")) { alpha = 1; }
+      else if (hasClass(labels[k], "is-called")) { alpha *= 0.32; }
       labels[k].style.opacity = alpha.toFixed(3);
     }
   }
@@ -4314,6 +4370,50 @@ button:focus {
     }
   }
 
+  function replacePromaxName() {
+    if (orbitQueue.slots[0] === state.winnerIndex) { return; }
+    putOrbitName(orbitQueue.slots, 0, state.winnerIndex);
+    for (var slot = 0; slot < labels.length; slot += 1) {
+      setText(labels[slot].firstChild, STUDENTS[orbitQueue.slots[slot]].name);
+    }
+    refreshCalledMarks();
+  }
+
+  function updatePromaxCue(session, frame, elapsed) {
+    var plan = session.promaxPlan;
+    if (plan && plan.variant === "edge" && !session.edgeConcealed && frame.phase !== "skip" && elapsed >= plan.hideNamesAt) {
+      var edgeAngle = plan.phases[0].to;
+      var side = Math.sign(Math.round(edgeAngle / 360) * 360 - edgeAngle);
+      addClass(hubName, "is-promax-hidden");
+      wheelEdge.style.transform = "rotate(" + side * SEGMENT / 2 + "deg)";
+      session.edgeConcealed = true;
+      session.promaxShown = true;
+    }
+    if (frame.phase === session.phase) { return; }
+    session.phase = frame.phase;
+    if (plan && frame.phase !== "brake" && frame.phase !== "pause" && frame.phase !== "skip") {
+      session.promaxShown = true;
+    }
+    var paused = frame.phase === "pause" || frame.phase === "edgeHold" || frame.phase === "dashHold"
+      || frame.phase === "replaceOut" || frame.phase === "replaceIn" || frame.phase === "pointer";
+    wheelZone.classList.toggle("is-paused", paused);
+    if (frame.phase === "skip") { clearPromaxCue(false); }
+    if (frame.phase === "edgeHold") { wheelEdge.hidden = false; }
+    if (frame.phase === "replaceOut") { addClass(wheelZone, "is-replacing"); }
+    if (frame.phase === "replaceIn") {
+      replacePromaxName();
+      setText(hubName, session.winner.name);
+      removeClass(wheelZone, "is-replacing");
+      addClass(wheelZone, "is-promax-replaced");
+    }
+    if (frame.phase === "pointer") {
+      promaxPointer.style.transform = "rotate(" + mod(frame.angle, 360) + "deg)";
+      promaxPointer.hidden = false;
+      addClass(wheelZone, "is-special-pointer");
+      setText(hubName, "…");
+    }
+  }
+
   function animateWheel(t) {
     if (!state.spinning || !state.spinSession) { return; }
     var session = state.spinSession;
@@ -4324,19 +4424,9 @@ button:focus {
     var currentAngle;
     var changed;
     if (session.decelStartElapsed !== null) {
-      var frame = DOMAIN.sampleOrbitPhases(session.phases, session.frameElapsed - session.decelStartElapsed);
-      if (frame.phase !== session.phase) {
-        var paused = frame.phase === "pause" || frame.phase === "edgeHold" || frame.phase === "dashHold";
-        wheelZone.classList.toggle("is-paused", paused);
-        var edge = byId("wheelEdge");
-        edge.hidden = frame.phase !== "edgeHold";
-        if (!edge.hidden) {
-          var side = Math.sign(Math.round(frame.angle / 360) * 360 - frame.angle);
-          edge.style.transform = "rotate(" + side * SEGMENT / 2 + "deg)";
-          setText(hubName, "…");
-        }
-        session.phase = frame.phase;
-      }
+      var elapsed = session.frameElapsed - session.decelStartElapsed;
+      var frame = DOMAIN.sampleOrbitPhases(session.phases, elapsed);
+      updatePromaxCue(session, frame, elapsed);
       if (frame.done) {
         finishDraw(session, frame.angle);
         return;
@@ -4345,7 +4435,7 @@ button:focus {
       applyWheelTransform();
       syncOrbitQueue(frame.angle);
       applySlotAlphaByAngle();
-      changed = frame.phase !== "edgeHold" && frame.phase !== "skip" && updateLiveNameForAngle(frame.angle);
+      changed = !session.edgeConcealed && frame.phase !== "pointer" && frame.phase !== "skip" && updateLiveNameForAngle(frame.angle);
       var cruiseIntervalMs = 1000 / Math.max(1, session.speed / SEGMENT);
       var minGap = Math.max(6, Math.round(cruiseIntervalMs * 0.6));
       if (changed) {
@@ -4465,6 +4555,8 @@ button:focus {
     state.animationId = raf(animateWheel);
   }
 
+  // Keep the order in which effects appeared, across draw rounds and skin changes.
+  var promaxHistory = [];
   function stopDraw(skipAnimation) {
     if (!state.spinning || state.slowing || !state.spinSession) { return; }
     var pool = getPool();
@@ -4497,13 +4589,12 @@ button:focus {
     var stopAngle = spinAngleAt(session, elapsed);
     var decoySlot = null;
     var decoyIndex = null;
-    var promaxVariant = null;
     if (skipAnimation || (session.promax && session.reducedMotion)) {
       session.phases = DOMAIN.planOrbitSkip(stopAngle, session.reducedMotion ? 0 : 150);
     } else if (session.promax && pool.length > 1 && orbitSlots > 1) {
-      var plan = DOMAIN.planPromaxOrbit(stopAngle, currentSpeed, orbitSlots, randomInt);
+      var plan = DOMAIN.planPromaxOrbit(stopAngle, currentSpeed, orbitSlots, randomInt, promaxHistory);
       session.phases = plan.phases;
-      promaxVariant = plan.variant;
+      session.promaxPlan = plan;
       decoySlot = plan.decoySlot;
       if (decoySlot !== null) {
         var decoys = pool.filter(function (index) { return index !== chosenPos; });
@@ -4537,7 +4628,7 @@ button:focus {
     state.slowing = true;
     state.lastTiming = {
       decelMs: session.phases.reduce(function (sum, phase) { return sum + phase.duration; }, 0),
-      promaxVariant: promaxVariant,
+      promaxVariant: session.promaxPlan ? session.promaxPlan.variant : null,
       decelPower: brake.power || 0,
       extraTurns: brake.extraTurns || 0,
       speed: session.speed,
@@ -4547,6 +4638,7 @@ button:focus {
 
     prepareResultQueue(chosenPos, decoySlot, decoyIndex);
     stopScramble();
+    refreshCalledMarks();
     session.lastLiveIndex = -1;
     addClass(wheelZone, "is-slowing");
     setHubSlowing();
@@ -4578,13 +4670,24 @@ button:focus {
     var winner = session.winner;
     var phrase = session.phrase;
     if (state.spinSession !== session) { return; }
+    if (session.promaxPlan && (session.phase !== "skip" || session.promaxShown)) {
+      var variant = session.promaxPlan.variant;
+      var previous = promaxHistory.indexOf(variant);
+      if (previous >= 0) { promaxHistory.splice(previous, 1); }
+      promaxHistory.push(variant);
+    }
     var drawn = session.drawn;
     syncOrbitQueue(finalAngle);
+    var specialPointer = session.phase === "pointer";
+    if (session.promaxPlan && session.promaxPlan.variant === "swap") {
+      replacePromaxName();
+    }
+    clearPromaxCue(specialPointer);
     state.animationId = null;
     state.angle = mod(finalAngle, 360);
     applyWheelTransform();
     applySlotAlphaByAngle();
-    var pointerSlot = mod(Math.round(-state.angle / SEGMENT), orbitSlots);
+    var pointerSlot = specialPointer ? 0 : mod(Math.round(-state.angle / SEGMENT), orbitSlots);
     state.spinning = false;
     state.slowing = false;
     state.spinSession = null;
@@ -4647,8 +4750,6 @@ button:focus {
     refreshCalledMarks();
     // 立即套用透明度：否则要等下一帧才看得出"已抽"的压暗
     applySlotAlphaByAngle();
-    // After refresh, the winner must stay visually strong.
-    addClass(labels[pointerSlot], "is-winner");
     removeClass(hub, "is-spinning");
     setHubWinner(winner, order, phrase);
     renderHistory(order);

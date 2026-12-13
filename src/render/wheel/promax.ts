@@ -13,8 +13,17 @@ interface BrakePhase extends OrbitMotion {
 }
 
 type OrbitPhase = BrakePhase | (OrbitMotion & {
-  readonly name: 'pause' | 'glide' | 'edgeHold' | 'dash' | 'dashHold' | 'skip'
+  readonly name: 'pause' | 'glide' | 'edgeHold' | 'dash' | 'dashHold' | 'replaceOut' | 'replaceIn' | 'pointer' | 'skip'
 })
+
+const variants = ['glide', 'edge', 'dash', 'normal', 'loop', 'swap', 'pointer'] as const
+
+interface PromaxOrbit {
+  phases: [BrakePhase, ...OrbitPhase[]]
+  variant: typeof variants[number]
+  decoySlot: number | null
+  hideNamesAt?: number
+}
 
 export function planOrbitBrake(angle: number, speed: number, target = 0): BrakePhase {
   const duration = 3000
@@ -34,23 +43,45 @@ const EDGE_HOLD_POSITION = 0.49
 const DASH_MAX_SPEED = 160 // degrees per second
 // The dash curve's derivative 12t(1 - t)^2 peaks at t = 1/3.
 const DASH_PEAK_SLOPE = 16 / 9
+const dashDuration = (degrees: number) => Math.ceil(degrees * DASH_PEAK_SLOPE / DASH_MAX_SPEED * 1000)
 
 export function planPromaxOrbit(
   angle: number,
   speed: number,
   slots: number,
   randomInt: (limit: number) => number,
-): { phases: [BrakePhase, ...OrbitPhase[]]; variant: 'glide' | 'edge' | 'dash'; decoySlot: number | null } {
+  recent: readonly PromaxOrbit['variant'][] = [],
+): PromaxOrbit {
   const segment = 360 / slots
-  const variant = randomInt(3)
-  if (variant === 1) {
+  const unused = variants.filter(variant => !recent.includes(variant))
+  // Once all variants have played, the oldest is the only one with six intervening effects.
+  const variant = unused.length ? unused[randomInt(unused.length)]! : recent[0]!
+  if (variant === 'edge') {
     const side = randomInt(2) === 0 ? -1 : 1
     const brake = planOrbitBrake(angle, speed, side * EDGE_HOLD_POSITION * segment)
     const hold: OrbitPhase = { name: 'edgeHold', duration: 1000 + randomInt(1001), from: brake.to, to: brake.to }
-    return { variant: 'edge', decoySlot: null, phases: [brake, hold] }
+    return { variant, decoySlot: null, hideNamesAt: brake.duration - 1000, phases: [brake, hold] }
+  }
+  if (variant === 'pointer') {
+    // Slot zero stops at the side, away from both the main pointer and hidden zone.
+    const brake = planOrbitBrake(angle, speed, 100)
+    return { variant, decoySlot: null, phases: [brake, { name: 'pointer', duration: 720, from: brake.to, to: brake.to }] }
+  }
+  if (variant === 'normal' || variant === 'loop' || variant === 'swap') {
+    const brake = planOrbitBrake(angle, speed)
+    const phases: PromaxOrbit['phases'] = [brake]
+    if (variant === 'loop') {
+      phases.push({ name: 'pause', duration: 520, from: brake.to, to: brake.to })
+      phases.push({ name: 'dash', duration: dashDuration(360), from: brake.to, to: brake.to + 360 })
+    } else if (variant === 'swap') {
+      phases.push({ name: 'pause', duration: 720, from: brake.to, to: brake.to })
+      phases.push({ name: 'replaceOut', duration: 240, from: brake.to, to: brake.to })
+      phases.push({ name: 'replaceIn', duration: 450, from: brake.to, to: brake.to })
+    }
+    return { variant, phases, decoySlot: variant === 'swap' ? 0 : null }
   }
 
-  const glide = variant === 0
+  const glide = variant === 'glide'
   const followUpName = glide ? 'glide' : 'dash'
   const minSteps = glide ? 1 : Math.ceil(slots / 2)
   // A complete turn would land on the decoy again.
@@ -63,7 +94,7 @@ export function planPromaxOrbit(
   const pause: OrbitPhase = { name: 'pause', duration: glide ? 320 : 520, from: brake.to, to: brake.to }
   const followUp: OrbitPhase = {
     name: followUpName,
-    duration: glide ? 720 + (steps - 1) * 160 : Math.ceil(distance * DASH_PEAK_SLOPE / DASH_MAX_SPEED * 1000),
+    duration: glide ? 720 + (steps - 1) * 160 : dashDuration(distance),
     from: brake.to,
     to: brake.to + distance,
   }

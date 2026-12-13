@@ -43,6 +43,7 @@ test('ProMax holds the same edge angle for one to two seconds before revealing',
       const [brake, hold] = plan.phases
       assert.equal(plan.variant, 'edge')
       assert.equal(plan.decoySlot, null)
+      assert.equal(plan.hideNamesAt, brake.duration - 1000)
       assert.equal(hold!.duration, 1000 + delay)
       const offset = brake.to - Math.round(brake.to / 360) * 360
       assert.ok(Math.abs(offset - (side === 0 ? -0.49 : 0.49) * segment) < 1e-9)
@@ -83,16 +84,70 @@ test('ProMax moves half to nearly a full turn at a readable speed after a fake s
   }
 })
 
-test('a single uniform three-way roll assigns one outcome to each ProMax variant', () => {
-  for (const [roll, variant] of ['glide', 'edge', 'dash'].entries()) {
+test('a single uniform roll assigns one outcome to each ProMax variant', () => {
+  for (const [roll, variant] of ['glide', 'edge', 'dash', 'normal', 'loop', 'swap', 'pointer'].entries()) {
     const limits: number[] = []
     const plan = planPromaxOrbit(295.4, 1120, 22, (limit) => {
       limits.push(limit)
       return limits.length === 1 ? roll : 0
     })
-    assert.equal(limits[0], 3)
+    assert.equal(limits[0], 7)
     assert.equal(plan.variant, variant)
   }
+})
+
+test('each ProMax effect waits for all six others before repeating', () => {
+  type Variant = ReturnType<typeof planPromaxOrbit>['variant']
+  const recent: Variant[] = []
+  const played: Variant[] = []
+  for (let round = 0; round < 22; round++) {
+    const variant = planPromaxOrbit(295.4, 1120, 22, limit => limit - 1, recent).variant
+    assert.ok(!played.slice(-6).includes(variant))
+    const previous = recent.indexOf(variant)
+    if (previous >= 0) recent.splice(previous, 1)
+    recent.push(variant)
+    played.push(variant)
+  }
+  assert.deepEqual(played.slice(7, 14), played.slice(0, 7))
+})
+
+test('ProMax can use the normal brake without a pause or decoy', () => {
+  const plan = planPromaxOrbit(295.4, 1120, 22, choose(3))
+  assert.deepEqual(plan.phases, [planOrbitBrake(295.4, 1120)])
+  assert.equal(plan.decoySlot, null)
+})
+
+test('ProMax full turn preserves the slot from its first stop', () => {
+  const plan = planPromaxOrbit(295.4, 1120, 22, choose(4))
+  const [brake, pause, loop] = plan.phases
+  assert.equal(plan.decoySlot, null)
+  assert.equal(pause!.to, brake.to)
+  assert.equal(loop!.from, brake.to)
+  assert.equal(loop!.to - loop!.from, 360)
+  assert.equal(pointerSlot(loop!.to, 360 / 22, 22), pointerSlot(pause!.to, 360 / 22, 22))
+})
+
+test('ProMax swaps the name after a fake stop with the wheel held in place', () => {
+  const plan = planPromaxOrbit(295.4, 1120, 22, choose(5))
+  const [brake, pause, fadeOut, fadeIn] = plan.phases
+  assert.equal(plan.decoySlot, 0)
+  assert.ok(pause!.duration >= 500)
+  assert.equal(fadeOut!.name, 'replaceOut')
+  assert.equal(fadeIn!.name, 'replaceIn')
+  for (const phase of [fadeOut!, fadeIn!]) {
+    assert.equal(phase.from, brake.to)
+    assert.equal(phase.to, brake.to)
+  }
+})
+
+test('ProMax holds for the special pointer at the side of the wheel', () => {
+  const plan = planPromaxOrbit(295.4, 1120, 22, choose(6))
+  const [brake, pointer] = plan.phases
+  assert.equal(plan.decoySlot, null)
+  assert.equal(brake.to % 360, 100)
+  assert.equal(pointer!.name, 'pointer')
+  assert.equal(pointer!.to, brake.to)
+  assert.notEqual(pointerSlot(pointer!.to, 360 / 22, 22), 0)
 })
 
 test('skip lands on the winner slot, including reduced motion', () => {
