@@ -3,19 +3,16 @@
  * https://github.com/ymh0000123/dsh-theme-endfield/blob/c7868c2870f0677f743f0a1825ef5f5b5e2e55a5/src/client/20-contour.js
  * Copyright (c) 2026 ymh0000123. MIT license, see adjacent LICENSE.
  */
-;(() => {
+function createContourPainter(canvas, contourSeed) {
   'use strict'
 
   let contourField = null
   let contourGeom = null
   let contourPaths = []
-  let contourLineCv = null
-  let contourPhase = 0
-  let stroke = ''
+  let previousPhase = null
+  // Rasterize the many small paths off the compositor's GPU queue as well.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
 
-  const CONTOUR_FPS_OPTIONS = [24, 60, 120]
-  const CONTOUR_SPEED_OPTIONS = [1, 2, 4]
-  const CONTOUR_PHASE_STEP = 1 / 150
   const CONTOUR_STEP = 6      // balanced sampling/detail point for 1px contour strokes
   const CONTOUR_LEVELS = 20
   const CONTOUR_SPAN = 1.45   // levels span [-SPAN, +SPAN]
@@ -23,7 +20,6 @@
   const CONTOUR_MIN_BUMPSAMPLES = 4
   const CONTOUR_SMOOTH_FULL = 8000
   const CONTOUR_SMOOTH_LIMIT = 20000
-  const CONTOUR_DUTY = 0.5
   const CONTOUR_DENSITY_ANCHOR = 640 // short side at/above which density is the shipped one
   const CONTOUR_MIN_LEN = 40      // px of on-canvas stroke; below this it is a speck
   const CONTOUR_MIN_RING_BOX = 21 // px; one median line spacing
@@ -42,25 +38,6 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296
     }
   }
-  const contourSeed = (() => {
-    let s = 0
-    const c = (typeof crypto !== 'undefined' && crypto
-      && typeof crypto.getRandomValues === 'function') ? crypto : null
-    if (c !== null) {
-      try {
-        const buf = new Uint32Array(1)
-        c.getRandomValues(buf)
-        s = buf[0]
-      } catch (e) { s = 0 }
-    }
-    if (s === 0) {
-      const t = (typeof Date !== 'undefined' && typeof Date.now === 'function') ? Date.now() : 0
-      const r = (typeof Math !== 'undefined' && typeof Math.random === 'function') ? Math.random() : 0
-      s = ((t ^ Math.floor(r * 0xFFFFFFFF)) >>> 0)
-    }
-    return (s >>> 0) || 0x5eed4242
-  })()
-
   const contourStepFor = (w, h) => {
     let step = CONTOUR_STEP
     const cells = (s) => (Math.ceil(w / s) + 1) * (Math.ceil(h / s) + 1)
@@ -552,10 +529,9 @@
   }
 
   // Keep geometry in CSS pixels, including the one-pixel stroke, at every display scale.
-  const contourDrawLines = () => {
-    const ctx = contourLineCv.getContext('2d')
+  const contourDrawLines = (stroke) => {
     const { w, h } = contourGeom
-    ctx.setTransform(contourLineCv.width / w, 0, 0, contourLineCv.height / h, 0, 0)
+    ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0)
     ctx.clearRect(0, 0, w, h)
     ctx.strokeStyle = stroke
     ctx.lineWidth = 1
@@ -673,6 +649,32 @@
     ctx.stroke()
   }
 
+  return ({ w, h, bw, bh, phase, stroke }) => {
+    if (!ctx) return
+    const resized = contourGeom?.w !== w || contourGeom?.h !== h
+    if (resized) contourBuild(w, h)
+    if (resized || phase !== previousPhase) contourExtract(phase)
+    previousPhase = phase
+    if (canvas.width !== bw) canvas.width = bw
+    if (canvas.height !== bh) canvas.height = bh
+    contourDrawLines(stroke)
+  }
+}
+
+function runContourWorker() {
+  const surface = new OffscreenCanvas(1, 1)
+  let paint
+  self.onmessage = ({ data }) => {
+    paint ??= createContourPainter(surface, data.seed)
+    paint(data)
+    const bitmap = surface.transferToImageBitmap()
+    self.postMessage(bitmap, [bitmap])
+  }
+}
+
+;(() => {
+  'use strict'
+
   // Original stroke pairs in light / dark order, including the deeper shades on paper.
   const strokes = {
     '#fff500': ['#beaf006b', '#fff50033'],
@@ -688,80 +690,108 @@
     return strokes[hex]?.[dark ? 1 : 0] ?? hex + (dark ? '55' : '40')
   }
 
-  let animated = false
-  let fps = 24
-  let speed = 2
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0]
+  const canvas = document.getElementById('endfieldContour')
+  const pixelBudget = 1920 * 1080
+  let worker = null
+  let display = null
+  let paint = null
+  let fallbackSurface = null
+  let options = null
+  let geometry = null
+  let pending = false
+  let revision = 0
+  let dirty = true
+  let contourPhase = 0
+  let previousFrame = null
+  let deadline = 0
   let frame = null
   let timer = null
-  let deadline = 0
+  let resizeTimer = null
   let observer = null
   let resolution = null
-  let paintedStroke = null
 
-  const stop = () => {
+  const cancelFrame = () => {
     if (frame !== null) cancelAnimationFrame(frame)
     if (timer !== null) clearTimeout(timer)
     frame = timer = null
-    deadline = 0
   }
 
-  const requestFrame = () => {
-    timer = null
-    frame = requestAnimationFrame(tick)
+  const ready = () => options && geometry && !document.hidden && resizeTimer === null
+
+  const schedule = () => {
+    if (!ready() || pending || frame !== null || timer !== null || (!options.animated && !dirty)) return
+    const remaining = deadline - performance.now()
+    if (remaining > 20) {
+      timer = setTimeout(() => { timer = null; schedule() }, remaining - 12)
+    } else {
+      frame = requestAnimationFrame(tick)
+    }
+  }
+
+  const present = (bitmap) => {
+    if (canvas.width !== bitmap.width) canvas.width = bitmap.width
+    if (canvas.height !== bitmap.height) canvas.height = bitmap.height
+    display.transferFromImageBitmap(bitmap)
   }
 
   const tick = () => {
     frame = null
-    if (!animated || !contourLineCv || document.hidden) return
+    if (!ready()) return
     const start = performance.now()
-    if (start >= deadline - 1) {
-      // Advance one nominal step after a stall. Leave half the interval for the app.
-      contourPhase += CONTOUR_PHASE_STEP * speed
-      contourExtract(contourPhase)
-      contourDrawLines()
-      const cost = performance.now() - start
-      const period = 1000 / fps
-      deadline = Math.max(deadline + period, start + cost / CONTOUR_DUTY, start + period / 2)
+    if (start < deadline - 1) return schedule()
+    if (options.animated && previousFrame !== null) {
+      // Keep the 24 FPS animation speed across different displays and frame rates.
+      contourPhase += Math.min(100, start - previousFrame) * options.speed * 24 / 150000
     }
-    // Sleep through long gaps, then align the next paint with the display.
-    const remaining = deadline - performance.now()
-    if (remaining > 20) timer = setTimeout(requestFrame, remaining - 12)
-    else requestFrame()
+    previousFrame = start
+    dirty = false
+    const data = { ...geometry, seed, phase: contourPhase, stroke: options.stroke }
+    const period = 1000 / (worker ? options.fps : Math.min(options.fps, 24))
+    deadline = Math.max(deadline + period, start + period / 2)
+    if (worker) {
+      // At most one bitmap in flight. A slow compositor never builds a queue of frames.
+      pending = true
+      const renderingWorker = worker
+      const requestRevision = revision
+      renderingWorker.onmessage = ({ data: bitmap }) => {
+        if (renderingWorker !== worker) { bitmap.close(); return }
+        pending = false
+        if (ready() && requestRevision === revision) present(bitmap)
+        else bitmap.close()
+        schedule()
+      }
+      renderingWorker.postMessage(data)
+    } else {
+      paint ??= createContourPainter(fallbackSurface ?? canvas, seed)
+      paint(data)
+      if (fallbackSurface) present(fallbackSurface.transferToImageBitmap())
+      deadline = Math.max(deadline, start + (performance.now() - start) * 2)
+      schedule()
+    }
   }
 
   const refresh = () => {
-    stop()
-    if (!contourLineCv || document.hidden) return
-    const { width, height } = contourLineCv.getBoundingClientRect()
-    if (width <= 0 || height <= 0) return
-    const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height))
-    const dpr = window.devicePixelRatio || 1
-    const bw = Math.max(1, Math.round(width * dpr)), bh = Math.max(1, Math.round(height * dpr))
-    const resized = contourGeom?.w !== w || contourGeom?.h !== h
-    const rescaled = contourLineCv.width !== bw || contourLineCv.height !== bh
-    if (rescaled) {
-      contourLineCv.width = bw
-      contourLineCv.height = bh
+    cancelFrame()
+    revision++
+    dirty = true
+    previousFrame = null
+    deadline = performance.now()
+    const { width, height } = canvas.getBoundingClientRect()
+    geometry = null
+    if (width > 0 && height > 0) {
+      const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height))
+      // Keep fine lines at common resolutions without rasterizing a full HiDPI wallpaper every frame.
+      const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt(pixelBudget / (w * h)))
+      geometry = { w, h, bw: Math.max(1, Math.floor(w * scale)), bh: Math.max(1, Math.floor(h * scale)) }
     }
-    if (resized) {
-      contourBuild(w, h)
-      contourExtract(contourPhase)
-    }
-    if (resized || rescaled || stroke !== paintedStroke) {
-      contourDrawLines()
-      paintedStroke = stroke
-    }
-    if (animated) {
-      deadline = performance.now() + 1000 / fps
-      requestFrame()
-    }
+    schedule()
   }
 
   const onResize = () => {
-    if (!contourLineCv || document.hidden) return
-    stop()
-    // Stretch the previous bitmap during a drag, then run the coverage search once.
-    timer = setTimeout(refresh, 80)
+    cancelFrame()
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => { resizeTimer = null; refresh() }, 80)
   }
 
   const watchResolution = () => {
@@ -772,33 +802,44 @@
   }
 
   const detach = () => {
-    stop()
+    cancelFrame()
+    clearTimeout(resizeTimer)
+    resizeTimer = null
+    worker?.terminate()
+    worker = paint = fallbackSurface = null
+    pending = false
     observer?.disconnect()
     resolution?.removeEventListener('change', watchResolution)
     window.removeEventListener('resize', onResize)
     document.removeEventListener('visibilitychange', refresh)
-    if (contourLineCv) contourLineCv.width = 0
-    observer = resolution = contourLineCv = contourField = contourGeom = paintedStroke = null
-    contourPaths = []
+    canvas.width = 0
+    observer = resolution = options = geometry = null
   }
 
-  const sync = (options = {}) => {
-    const canvas = options.enabled ? document.getElementById('endfieldContour') : null
-    const changed = contourLineCv !== canvas
-    if (changed && contourLineCv) detach()
-    if (!canvas) return
-    const nextStroke = strokeFor(options.color, options.dark)
-    const nextFps = CONTOUR_FPS_OPTIONS.includes(Number(options.fps)) ? Number(options.fps) : 24
-    const nextSpeed = CONTOUR_SPEED_OPTIONS.includes(Number(options.speed)) ? Number(options.speed) : 2
-    const nextAnimated = options.animated !== false
-    if (!changed && animated === nextAnimated && stroke === nextStroke && fps === nextFps && speed === nextSpeed) return
-    animated = nextAnimated
-    stroke = nextStroke
-    fps = nextFps
-    speed = nextSpeed
-    if (!changed) return refresh()
-    if (!canvas.getContext('2d')) return
-    contourLineCv = canvas
+  const attach = () => {
+    display ??= typeof OffscreenCanvas === 'function' && canvas.getContext('bitmaprenderer')
+    if (display) {
+      // A Blob URL also works when Electron loads the renderer directly from file://.
+      const source = `${createContourPainter}\n(${runContourWorker})()`
+      const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+      try {
+        const renderingWorker = new Worker(url, { name: 'endfield-contour' })
+        worker = renderingWorker
+        renderingWorker.onerror = (error) => {
+          error.preventDefault()
+          if (renderingWorker !== worker) return
+          renderingWorker.terminate()
+          worker = null
+          pending = false
+          fallbackSurface = new OffscreenCanvas(1, 1)
+          refresh()
+        }
+      } catch {
+        fallbackSurface = new OffscreenCanvas(1, 1)
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+    }
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('resize', onResize)
     if (typeof ResizeObserver !== 'undefined') {
@@ -806,6 +847,22 @@
       observer.observe(canvas)
     }
     watchResolution()
+  }
+
+  const sync = ({ enabled, animated, fps, speed, dark, color } = {}) => {
+    if (!enabled) {
+      if (options) detach()
+      return
+    }
+    const stroke = strokeFor(color, dark)
+    const next = { animated, fps, speed, stroke }
+    if (!options) {
+      options = next
+      attach()
+    } else if (Object.keys(next).some(key => next[key] !== options[key])) {
+      options = next
+      refresh()
+    }
   }
 
   window.EndfieldContour = { sync }

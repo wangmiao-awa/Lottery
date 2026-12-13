@@ -4,7 +4,7 @@
 
 Windows 桌面抽奖 / 点名程序。转盘式交互，面向 45–60 人（实测可跑到 300 人），支持单次 / 窗口 / 永久三种模式。绿色免安装，数据随文件夹走。
 
-**当前版本：1.0.6** · [下载绿色版](https://github.com/wangmiao-awa/Lottery/releases/latest) · [全部发行版](https://github.com/wangmiao-awa/Lottery/releases)
+**当前版本：1.0.6.1** · [下载绿色版](https://github.com/wangmiao-awa/Lottery/releases/latest) · [全部发行版](https://github.com/wangmiao-awa/Lottery/releases)
 
 ---
 
@@ -79,7 +79,7 @@ node --experimental-strip-types scripts/verify-draw.ts <记录.json>
 3. 把旧目录的 `data/` 复制到新目录
 4. 确认无误后可自行删除旧目录回收空间
 
-已装 1.0.6 之后，后续更新可走应用内「检查更新」（OTA 约 120 KB）。
+已装 1.0.6.1 之后，后续更新可走应用内「检查更新」（OTA 约 120 KB）。
 
 ---
 

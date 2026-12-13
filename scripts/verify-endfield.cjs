@@ -48,8 +48,13 @@ async function verify(win) {
     await wc.debugger.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]})
     await wc.debugger.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
   }
-  const bitmap = () => ev(`(()=>{const ctx=endfieldContour.getContext('2d');const a=ctx.getImageData(0,0,480,420).data;
-    let n=0;for(let i=3;i<a.length;i+=4)n+=a[i];return n})()`)
+  const bitmap = () => ev(`(()=>{
+    const sample=new OffscreenCanvas(240,210);
+    const ctx=sample.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(endfieldContour,0,0,240,210);
+    const pixels=ctx.getImageData(0,0,240,210).data;
+    let n=0;for(let i=3;i<pixels.length;i+=4)n+=pixels[i];return n;
+  })()`)
   const verifyCaption = async expected => {
     const selector = '[data-endfield-thunder-footer]'
     assert.equal(await ev(`document.querySelector('${selector}').textContent`), expected)
@@ -65,6 +70,12 @@ async function verify(win) {
   await shot('boot')
   await ready()
   wc.debugger.attach('1.3')
+  const contourWorkers = new Set()
+  wc.debugger.on('message', (_event, method, params) => {
+    if (method === 'Target.attachedToTarget' && params.targetInfo.type === 'worker') contourWorkers.add(params.sessionId)
+    if (method === 'Target.detachedFromTarget') contourWorkers.delete(params.sessionId)
+  })
+  await wc.debugger.sendCommand('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true })
   await wc.debugger.sendCommand('DOM.enable')
   await wc.debugger.sendCommand('CSS.enable')
   await wc.debugger.sendCommand('Emulation.setTouchEmulationEnabled', {enabled:true,maxTouchPoints:5})
@@ -72,6 +83,7 @@ async function verify(win) {
   const first=await bitmap()
   await wait(550)
   assert.ok(first>0 && first!==await bitmap(), 'autonomous contours')
+  assert.ok(contourWorkers.size > 0, 'contour worker active')
   const colors = () => ev(`({base:getComputedStyle(app).backgroundColor, panel:getComputedStyle(hub).backgroundColor,
     ink:getComputedStyle(document.querySelector('.side-heading')).color, button:getComputedStyle(startBtn).backgroundColor,
     winner:getComputedStyle(hubName).color, dark:app.hasAttribute('data-ef-dark')})`)
@@ -111,11 +123,14 @@ async function verify(win) {
   assert.equal((await colors()).winner,'rgb(0, 106, 106)')
   await shot('wuling')
   await option('contour','static')
+  await wait(350) // Let the last requested bitmap arrive before comparing the static canvas.
   const still=await bitmap()
   await wait(410)
   assert.equal(still,await bitmap())
   await option('contour','off')
   assert.ok(await ev('endfieldContour.hidden && endfieldContour.width===0'))
+  await wait(200)
+  assert.equal(contourWorkers.size, 0, 'contour worker disposed')
   await option('contour','animated')
   for (const [name,color] of Object.entries({wuling:'#14d0d0',ember:'#ff3b2e',abyss:'#7d6fff',valley:'#fff500',foundation:'#4b93ff'})) {
     await option('palette',name)
