@@ -621,6 +621,9 @@ button:focus {
 .wheel-zone.is-settled .name.is-winner {
   opacity: 1;
 }
+.wheel-zone.is-settled .name.is-multi-winner {
+  opacity: 1;
+}
 .name.is-winner {
   z-index: 4;
 }
@@ -769,6 +772,46 @@ button:focus {
 @keyframes promaxNameIn {
   from { opacity: 0; transform: translateY(.35em) scale(.96); }
   to { opacity: 1; transform: none; }
+}
+.multi-pointers {
+  position: absolute;
+  inset: 0;
+  z-index: 17;
+  pointer-events: none;
+}
+.multi-pointers i {
+  position: absolute;
+  inset: 0;
+  display: block;
+  color: var(--terminal-cyan, var(--ef-status, #f0cd86));
+}
+.multi-pointers i::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -27px;
+  width: 34px;
+  height: 34px;
+  margin-left: -17px;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 62%, 62% 52%, 62% 100%, 38% 100%, 38% 52%, 0 62%);
+  filter: drop-shadow(0 0 8px currentColor);
+  animation: multiPointerDrop 620ms cubic-bezier(.2,.8,.3,1.2) both;
+}
+.multi-pointers i:nth-child(2)::before { animation-delay: 110ms; }
+.multi-pointers i:nth-child(3)::before { animation-delay: 220ms; }
+.multi-pointers i.is-winner::before { color: var(--terminal-yellow, var(--ef-status, #efcd85)); }
+@keyframes multiPointerDrop {
+  from { opacity: 0; transform: translateY(-140%) scale(.7); }
+  to { opacity: 1; transform: none; }
+}
+.wheel-zone.has-multi-pointers :is(.pointer, .top-beam) { visibility: hidden; }
+.name.is-multi-winner .name-text {
+  color: #1c1409;
+  background: linear-gradient(180deg, #fff1c9 0%, #efcd85 54%, #d9a54d 100%);
+  border-color: rgba(255, 244, 207, 0.95);
+  box-shadow: 0 0 18px rgba(240, 201, 118, 0.58);
+  text-shadow: none;
 }
 .wheel-zone.is-spinning .top-beam {
   opacity: 0.74;
@@ -936,6 +979,21 @@ button:focus {
   text-shadow: 0 0 17px rgba(245, 207, 130, 0.45), 0 0 48px rgba(235, 190, 106, 0.18);
   -webkit-animation: winnerName 0.9s cubic-bezier(0.13, 0.9, 0.2, 1.24) both;
   animation: winnerName 0.9s cubic-bezier(0.13, 0.9, 0.2, 1.24) both;
+}
+/*
+ * 多抽：圆心要同时显示 2–3 个名字。
+ * 基础 .hub-name 是 nowrap + 隐藏溢出，单抽没问题，多抽会把后面的名字截掉
+ * （实测显示成「示例05…」），所以这里允许换行。
+ */
+.hub-name.is-multi {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.16;
+  /* 三行姓名会挤到副标题，收紧外边距。 */
+  margin: 2px 0 0;
 }
 .hub-number {
   min-height: 15px;
@@ -1742,6 +1800,7 @@ button:focus {
 .gate-run-code { color: #f1d395; font-family: Georgia, monospace; font-size: 22px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
 .gate-hint { margin: 0 0 14px; color: rgba(224, 219, 205, 0.45); font-size: 10px; line-height: 17px; }
 .gate-row { display: flex; gap: 10px; }
+.gate-row > .gate-input { min-width: 0; }
 .gate-input { flex: 1; height: 42px; padding: 0 14px; border: 1px solid rgba(234, 203, 139, 0.25); border-radius: 10px; background: rgba(255,255,255,0.04); color: #f4e9d3; font-family: Georgia, monospace; font-size: 18px; letter-spacing: 0.3em; text-align: center; outline: none; }
 .gate-input:focus { border-color: rgba(241, 207, 139, 0.5); }
 .gate-btn { min-width: 96px; }
@@ -1814,6 +1873,11 @@ button:focus {
 .weight-prob { width: 52px; color: rgba(222, 185, 116, 0.7); font-family: Georgia, monospace; font-size: 10px; text-align: right; font-variant-numeric: tabular-nums; }
 .weight-input { width: 58px; height: 26px; padding: 0 8px; border: 1px solid rgba(234, 203, 139, 0.2); border-radius: 6px; background: rgba(0,0,0,0.3); color: #e8e2d2; font-family: Georgia, monospace; font-size: 12px; text-align: center; outline: none; }
 .mode-opt { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid rgba(234, 203, 139, 0.12); border-radius: 10px; }
+.pane-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid rgba(234, 203, 139, 0.12); border-radius: 10px; }
+.pane-opt .mode-opt-label { flex: 0 0 auto; }
+.pane-opt input[type="range"] { flex: 1 1 120px; min-width: 90px; accent-color: #e8c17a; }
+.pane-opt .pane-note { flex: 0 0 auto; min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+.pane-opt .mode-opt-sub { flex: 1 1 100%; }
 .mode-opt:hover { border-color: rgba(238, 204, 136, 0.3); }
 .mode-opt-label { color: rgba(240, 231, 214, 0.85); font-size: 13px; cursor: pointer; }
 .mode-opt-label input { margin-right: 8px; accent-color: #e8c17a; }
@@ -1898,6 +1962,7 @@ button:focus {
   cursor: pointer;
 }
 .people-del:hover { background: rgba(243, 18, 96, 0.15); color: #f31260; }
+#personMask { z-index: 201; }
 .person-card { width: 400px; }
 .person-name { text-align: left; letter-spacing: 0; font-family: inherit; font-size: 15px; }
 .person-weight { text-align: center; letter-spacing: 0; max-width: 120px; }
@@ -2662,8 +2727,8 @@ button:focus {
       <div class="prts-only prts-rail-brand" aria-hidden="true">
         <svg viewBox="0 0 40 40"><path d="M20 2 38 20 20 38 2 20Z M20 9 31 20 20 31 9 20Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 14 26 20 20 26 14 20Z" fill="var(--prts-yellow)"/></svg>
       </div>
-      <button class="ctrl" id="consoleBtn" type="button" title="控制台（需动态口令）">
-        <span class="ctrl-icon" aria-hidden="true">⚙</span><span class="ctrl-label">控制台</span>
+      <button class="ctrl" id="consoleBtn" type="button" title="设置" aria-haspopup="dialog">
+        <span class="ctrl-icon" aria-hidden="true">⚙</span><span class="ctrl-label">设置</span>
       </button>
       <button class="ctrl" id="statsBtn" type="button" title="查看每人被抽中的次数">
         <span class="ctrl-icon" aria-hidden="true">▤</span><span class="ctrl-label">统计</span>
@@ -2717,6 +2782,7 @@ button:focus {
           <div class="pointer-tip"></div>
         </div>
         <div class="promax-pointer" id="promaxPointer" aria-hidden="true" hidden></div>
+        <div class="multi-pointers" id="multiPointers" aria-hidden="true" hidden></div>
       </div>
     </div>
 
@@ -2762,9 +2828,9 @@ button:focus {
         <span class="start-label" id="startLabel">开始抽取</span>
         <span class="start-arrow" aria-hidden="true">›</span>
       </button>
-      <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 模式与权重在控制台调整</p>
+      <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 在设置中调整模式与权重</p>
       <!-- ★ 版本标记（OTA 验证用：升级后这里会变） -->
-      <div class="side-version" id="sideVersion">v1.0.9</div>
+      <div class="side-version" id="sideVersion">v1.0.10</div>
       <div class="side-foot"><span class="fair-dot"></span><span id="fairness">全员等概率 · 可验证</span><span class="fair-dot"></span></div>
     </aside>
 
@@ -2775,19 +2841,19 @@ button:focus {
   <div class="sr-only" id="liveRegion" aria-live="polite"></div>
 
   <!--
-    ★ 人员编辑弹窗必须挂在 #app 直属层级，不能嵌在控制台卡片里。
+    ★ 人员编辑弹窗必须挂在 #app 直属层级，不能嵌在设置卡片里。
       .console-card 带 transform，会让内部 position:fixed 的遮罩
       以卡片为包含块，覆盖范围缩到卡片大小（实测遮罩 558×479，
       视口 1586×851），点遮罩外侧关不掉，看起来像卡死。
   -->
   <div class="modal-mask" id="personMask" aria-hidden="true">
-    <div class="console-card person-card" role="dialog" aria-modal="true">
+    <div class="console-card person-card" role="dialog" aria-modal="true" aria-labelledby="personDlgTitle">
       <div class="console-head">
         <div>
           <div class="console-kicker">PEOPLE · 人员</div>
           <h3 class="console-title" id="personDlgTitle">添加人员</h3>
         </div>
-        <button class="console-close" id="personDlgClose" type="button">✕</button>
+        <button class="console-close" id="personDlgClose" type="button" aria-label="关闭人员编辑">✕</button>
       </div>
       <div class="gate-row" style="margin-bottom:12px">
         <input class="gate-input person-name" id="personNameInput" type="text" maxlength="20" placeholder="姓名" autocomplete="off">
@@ -2804,44 +2870,41 @@ button:focus {
     </div>
   </div>
 
-  <!-- ═══════════ M4 控制台（口令门 + 五面板） ═══════════ -->
+  <!-- ═══════════ 设置 ═══════════ -->
   <div class="modal-mask" id="consoleMask" aria-hidden="true">
     <div class="console-card" role="dialog" aria-modal="true" aria-labelledby="consoleTitle">
       <div class="console-head">
         <div>
-          <div class="console-kicker">CONTROL CONSOLE · 控制台</div>
-          <h3 class="console-title" id="consoleTitle">抽奖控制台</h3>
+          <div class="console-kicker">SETTINGS</div>
+          <h3 class="console-title" id="consoleTitle">抽奖设置</h3>
         </div>
-        <button class="console-close" id="consoleClose" type="button" title="关闭控制台">✕</button>
+        <button class="console-close" id="consoleClose" type="button" title="关闭设置" aria-label="关闭设置">✕</button>
       </div>
 
-      <!-- 口令门 -->
-      <div class="gate" id="gatePane">
-        <div class="gate-run">
-          <span class="gate-run-label">运行码</span>
-          <span class="gate-run-code" id="gateRunCode">1.0.00000000</span>
-        </div>
-        <!-- 口令算法不外露（用户要求）；只提示防护行为 -->
-        <p class="gate-hint" id="gateHint">输入本机动态口令解锁 · 5 次错误锁定 60 秒 · 解锁后 30 分钟内免验证</p>
-        <div class="gate-row">
-          <input class="gate-input" id="gateInput" type="password" inputmode="numeric" maxlength="2" placeholder="口令" autocomplete="off">
-          <button class="modal-btn gold gate-btn" id="gateSubmit" type="button">解锁</button>
-        </div>
-        <div class="gate-msg" id="gateMsg"></div>
-      </div>
-
-      <!-- 面板区（解锁后显示） -->
-      <div class="panels" id="panelsPane" style="display:none">
-        <nav class="tab-row">
-          <button class="tab is-on" data-tab="people" type="button">人员</button>
+      <div class="panels" id="panelsPane">
+        <nav class="tab-row" aria-label="设置分类">
+          <button class="tab" data-tab="people" type="button">人员</button>
           <button class="tab" data-tab="weights" type="button">权重</button>
-          <button class="tab" data-tab="mode" type="button">模式</button>
+          <button class="tab is-on" data-tab="mode" type="button">模式</button>
           <button class="tab" data-tab="audio" type="button">音效</button>
           <button class="tab" data-tab="appearance" type="button">外观</button>
           <button class="tab" data-tab="update" type="button">更新</button>
         </nav>
 
-        <section class="pane is-on" data-pane="people">
+        <div class="gate pane" id="gatePane" data-pane="gate">
+          <div class="gate-run">
+            <span class="gate-run-label">运行码</span>
+            <span class="gate-run-code" id="gateRunCode">1.0.00000000</span>
+          </div>
+          <p class="gate-hint" id="gateHint">人员和权重设置需要本机动态口令。输错 5 次锁定 60 秒，解锁后 30 分钟内免验证。</p>
+          <div class="gate-row">
+            <input class="gate-input" id="gateInput" type="password" inputmode="numeric" maxlength="2" placeholder="动态口令" aria-describedby="gateHint" autocomplete="off">
+            <button class="modal-btn gold gate-btn" id="gateSubmit" type="button">解锁</button>
+          </div>
+          <div class="gate-msg" id="gateMsg" role="status"></div>
+        </div>
+
+        <section class="pane" data-pane="people">
           <div class="pane-bar">
             <input class="search-box" id="peopleSearch" type="search" placeholder="搜索姓名…">
             <button class="pane-btn" id="personAddBtn" type="button">＋ 添加</button>
@@ -2865,7 +2928,7 @@ button:focus {
           <div class="pane-msg" id="weightMsg"></div>
         </section>
 
-        <section class="pane" data-pane="mode">
+        <section class="pane is-on" data-pane="mode">
           <div class="mode-opt">
             <label class="mode-opt-label"><input type="radio" name="domainMode" value="single"> 单次模式</label>
             <span class="mode-opt-sub">每一抽独立随机 · 不改任何标记 · 可连续抽中同一人</span>
@@ -2882,6 +2945,22 @@ button:focus {
             <span class="pane-note" id="modeState"></span>
             <span class="pane-spacer"></span>
             <button class="pane-btn" id="modeApplyBtn" type="button">应用模式</button>
+          </div>
+          <div class="pane-opt">
+            <label class="mode-opt-label" for="drawCountSlider">每次抽取人数</label>
+            <input type="range" id="drawCountSlider" min="1" max="3" step="1" value="1">
+            <span class="pane-note" id="drawCountValue">1 人</span>
+            <span class="mode-opt-sub">一次抽 2–3 人时，同一批内不会重复抽中同一个人；剩余人数不足时只抽剩下的人。</span>
+          </div>
+          <div class="pane-opt">
+            <label class="mode-opt-label" for="brakeSecondsSlider">首次停转用时</label>
+            <input type="range" id="brakeSecondsSlider" min="1" max="8" step="0.5" value="3">
+            <span class="pane-note" id="brakeSecondsValue">3 秒</span>
+            <span class="mode-opt-sub">从按下停止到指针第一次停稳。ProMax 的后续补转、贴边停顿另计。</span>
+          </div>
+          <div class="mode-opt">
+            <label class="mode-opt-label"><input type="checkbox" id="multiPointerCheck" checked> 多抽时显示多根指针</label>
+            <span class="mode-opt-sub">一次抽中 2–3 人时，盘面按人数出现同样多的指针，各自指向一位中奖者。</span>
           </div>
         </section>
 
@@ -3197,6 +3276,9 @@ button:focus {
     promax: false,
     celebrate: false,
     nameDrift: true,
+    drawCount: 1,
+    brakeSeconds: 3,
+    multiPointer: true,
     soundOn: true,
     audioReady: false,
     // ★ 音效拆分（最终版）：转动音效 / 揭晓音效（可上传自定义音频）
@@ -3371,6 +3453,7 @@ button:focus {
   var nameRing = byId("nameRing");
   var wheelEdge = byId("wheelEdge");
   var promaxPointer = byId("promaxPointer");
+  var multiPointers = byId("multiPointers");
   var hub = byId("hub");
   var hubKicker = byId("hubKicker");
   var hubName = byId("hubName");
@@ -3914,12 +3997,14 @@ button:focus {
       startBtn.title = "开始抽取";
       removeClass(startBtn, "is-stop");
       setText(startStar, "✦");
+      var count = Math.max(1, Math.min(3, state.drawCount || 1));
+      var suffix = count > 1 && remaining > 1 ? " · " + Math.min(count, remaining) + " 人" : "";
       if (state.noRepeat && remaining === 0 && state.history.length > 0) {
         labelText = "开启新一轮";
       } else if (state.history.length > 0) {
-        labelText = "再抽一次";
+        labelText = "再抽一次" + suffix;
       } else {
-        labelText = "开始抽取";
+        labelText = "开始抽取" + suffix;
       }
     }
     setText(startLabel, labelText);
@@ -3959,6 +4044,17 @@ button:focus {
     addClass(hub, "is-winner");
     fitHubType();
   }
+  /* 多抽：圆心显示全部中奖者姓名，字号按人数与长度自适应。 */
+  function setHubMultiWinner(students, order, phrase) {
+    hubKicker.innerHTML = 'CHOSEN <span class="dot"></span> 本次抽中 ' + students.length + " 人";
+    hubName.className = "hub-name is-winner is-multi";
+    setText(hubName, students.map(function (s) { return s.name; }).join("、"));
+    setText(hubNumber, "第 " + order + " 抽 · 同批 " + students.length + " 人");
+    setText(hubCaption, phrase);
+    removeClass(hub, "is-spinning");
+    addClass(hub, "is-winner");
+    fitHubType();
+  }
   function fitHubType() {
     if (!hubName) { return; }
     var s = state.wheelSize;
@@ -3970,7 +4066,10 @@ button:focus {
     } else if (hasClass(hubName, "is-live")) {
       hubName.style.fontSize = liveSize + "px";
     } else if (hasClass(hubName, "is-winner")) {
-      hubName.style.fontSize = winnerSize + "px";
+      /* 多抽时名字变长，按字符数压缩，避免撑出圆心。 */
+      var length = (hubName.textContent || "").length;
+      var shrink = hasClass(hubName, "is-multi") ? Math.max(0.5, Math.min(1, 7 / Math.max(7, length))) : 1;
+      hubName.style.fontSize = Math.round(winnerSize * shrink) + "px";
     }
     var kickerSize = Math.min(11, Math.max(9, s * 0.0125));
     var numberSize = Math.min(12, Math.max(10, s * 0.014));
@@ -3983,6 +4082,12 @@ button:focus {
     state.spinning = busy;
     if (noRepeatSwitch) { noRepeatSwitch.disabled = busy; }
     resetBtn.disabled = busy;
+    /* 抽奖途中改名单或模式会让本次结果与名单不一致，设置按钮暂时禁用。 */
+    var settingsBtn = byId("consoleBtn");
+    if (settingsBtn) {
+      settingsBtn.disabled = busy;
+      settingsBtn.title = busy ? "抽取进行中，结束后可打开设置" : "设置（人员与权重需动态口令）";
+    }
     addClass(app, "is-drawing");
     if (busy) {
       addClass(wheelZone, "is-spinning");
@@ -4086,10 +4191,13 @@ button:focus {
     var i;
     for (i = 0; i < labels.length; i += 1) {
       removeClass(labels[i], "is-winner");
+      removeClass(labels[i], "is-multi-winner");
     }
     removeClass(wheelZone, "is-settled");
     removeClass(wheelZone, "is-slowing");
     removeClass(wheelZone, "is-paused");
+    removeClass(wheelZone, "has-multi-pointers");
+    hideMultiPointers();
     clearPromaxCue(false);
   }
 
@@ -4098,10 +4206,32 @@ button:focus {
     removeClass(wheelZone, "is-replacing");
     removeClass(wheelZone, "is-promax-replaced");
     removeClass(hubName, "is-promax-hidden");
+    hideMultiPointers();
     if (!keepPointer) {
       promaxPointer.hidden = true;
       removeClass(wheelZone, "is-special-pointer");
     }
+  }
+
+  /* 多抽：按中奖槽位放置同样数量的指针。 */
+  function hideMultiPointers() {
+    if (!multiPointers) { return; }
+    clearChildren(multiPointers);
+    multiPointers.hidden = true;
+    removeClass(wheelZone, "has-multi-pointers");
+  }
+  function showMultiPointers(slots, angle) {
+    if (!multiPointers || !state.multiPointer || slots.length < 2) { return; }
+    clearChildren(multiPointers);
+    for (var i = 0; i < slots.length; i += 1) {
+      var pointer = document.createElement("i");
+      var spoke = mod(slots[i] * SEGMENT + angle, 360);
+      pointer.style.transform = "rotate(" + spoke + "deg)";
+      if (i === 0) { pointer.className = "is-winner"; }
+      multiPointers.appendChild(pointer);
+    }
+    multiPointers.hidden = false;
+    addClass(wheelZone, "has-multi-pointers");
   }
 
   /* ---------- toast ---------- */
@@ -4123,6 +4253,7 @@ button:focus {
   function openModal(title, text, buttonLabel, onConfirm) {
     state.modalOpen = true;
     state.lastFocused = document.activeElement;
+    if (consoleOpen) { consoleMask.inert = true; }
     setText(modalTitle, title);
     setText(modalText, text);
     setText(modalConfirm, buttonLabel);
@@ -4131,18 +4262,21 @@ button:focus {
     modalMask.setAttribute("aria-hidden", "false");
     addClass(modalMask, "is-open");
     window.setTimeout(function () {
+      if (!hasClass(modalMask, "is-open")) { return; }
       addClass(modalMask, "is-visible");
       try { modalCancel.focus(); } catch (err) {}
     }, 20);
   }
   function closeModal() {
-    if (!state.modalOpen) { return; }
-    state.modalOpen = false;
+    if (!hasClass(modalMask, "is-open")) { return; }
+    // 关闭删除或导入确认框后，设置仍是当前弹窗。
+    state.modalOpen = consoleOpen;
+    if (consoleOpen) { consoleMask.inert = false; }
     removeClass(modalMask, "is-visible");
     removeClass(modalMask, "is-open");
     modalMask.setAttribute("aria-hidden", "true");
     window.setTimeout(function () {
-      if (!state.modalOpen) { modalMask.style.display = "none"; }
+      if (!hasClass(modalMask, "is-open")) { modalMask.style.display = "none"; }
     }, 260);
     var restore = state.lastFocused;
     if (restore && restore.focus) {
@@ -4605,25 +4739,36 @@ button:focus {
      *   任何人可用 verifyRecord 离线复算 chosenId。
      * 选中结果记录在 session.drawn 中，finishDraw 时持久化。
      */
-    var drawn = DOMAIN.draw(domainPeople, domainMode, domainEpoch, { promax: session.promax });
-    var winnerPerson = drawn.winner;
-    var chosenPos = -1;
-    var i;
-    for (i = 0; i < STUDENTS.length; i += 1) {
-      if (STUDENTS[i].pid === winnerPerson.id) { chosenPos = i; break; }
+    /*
+     * ★ 多抽：一次最多 3 人。同一批内按剩余权重无放回，各自独立可验证记录。
+     *   实际人数受剩余池限制；首位与单抽完全等价。
+     */
+    var wanted = Math.max(1, Math.min(3, state.drawCount || 1));
+    var batch = DOMAIN.drawBatch(domainPeople, domainMode, domainEpoch, wanted, { promax: session.promax });
+    var drawn = batch[0];
+    var chosenPositions = [];
+    var i, j;
+    for (j = 0; j < batch.length; j += 1) {
+      var pos = -1;
+      for (i = 0; i < STUDENTS.length; i += 1) {
+        if (STUDENTS[i].pid === batch[j].winner.id) { pos = i; break; }
+      }
+      if (pos < 0) { return; }
+      chosenPositions.push(pos);
     }
-    if (chosenPos < 0) { return; }
+    var chosenPos = chosenPositions[0];
     var winner = STUDENTS[chosenPos];
     var phrase = RESULT_PHRASES[randomInt(RESULT_PHRASES.length)];
     var elapsed = session.frameElapsed;
     var currentSpeed = spinVelocityAt(session, elapsed);
     var stopAngle = spinAngleAt(session, elapsed);
+    var brakeMs = Math.round(Math.max(1, Math.min(8, state.brakeSeconds || 3)) * 1000);
     var decoySlot = null;
     var decoyIndex = null;
     if (skipAnimation || (session.promax && session.reducedMotion)) {
       session.phases = DOMAIN.planOrbitSkip(stopAngle, session.reducedMotion ? 0 : 150);
     } else if (session.promax && pool.length > 1 && orbitSlots > 1) {
-      var plan = DOMAIN.planPromaxOrbit(stopAngle, currentSpeed, orbitSlots, randomInt, promaxHistory);
+      var plan = DOMAIN.planPromaxOrbit(stopAngle, currentSpeed, orbitSlots, randomInt, promaxHistory, brakeMs);
       session.phases = plan.phases;
       session.promaxPlan = plan;
       decoySlot = plan.decoySlot;
@@ -4632,18 +4777,21 @@ button:focus {
         decoyIndex = decoys[randomInt(decoys.length)];
       }
     } else {
-      session.phases = [DOMAIN.planOrbitBrake(stopAngle, currentSpeed)];
+      session.phases = [DOMAIN.planOrbitBrake(stopAngle, currentSpeed, 0, brakeMs)];
     }
     var brake = session.phases[0];
     session.decelStartElapsed = elapsed;
     session.winner = winner;
     session.drawn = drawn;          // ★ 领域层结果（record + winner）
+    session.batch = batch;          // ★ 多抽：整批结果
+    session.chosenPositions = chosenPositions;
+    state.lastBatch = batch;
     session.phrase = phrase;
 
     // ★ M4 两阶段提交 ①：pending 先落盘（此刻动画还没放，断电也知道有未确认抽取）
     if (domainMode !== "single" && typeof window.lottery !== "undefined" && window.lottery.saveRecord) {
       try {
-        window.lottery.saveRecord({
+        var pending = {
           phase: "pending",
           id: drawn.record.id,
           at: drawn.record.at,
@@ -4651,7 +4799,11 @@ button:focus {
           epoch: drawn.record.epoch,
           chosenId: drawn.record.chosenId,
           record: drawn.record
-        }).then(function () {}, function () {});
+        };
+        if (batch.length > 1) {
+          pending.records = batch.map(function (item) { return item.record; });
+        }
+        window.lottery.saveRecord(pending).then(function () {}, function () {});
       } catch (err) {}
     }
     state.winner = winner;
@@ -4668,6 +4820,18 @@ button:focus {
     };
 
     prepareResultQueue(chosenPos, decoySlot, decoyIndex);
+    /*
+     * 多抽：其余中奖者放到盘面其他槽位，揭晓时与指针一起高亮。
+     * 槽位均匀铺开，避免与首位和彼此冲突。
+     */
+    session.multiSlots = [0];
+    for (var m = 1; m < chosenPositions.length; m += 1) {
+      var slot = mod(orbitSlots - m * Math.max(1, Math.floor(orbitSlots / (chosenPositions.length + 1))), orbitSlots);
+      var guard = 0;
+      while (session.multiSlots.indexOf(slot) >= 0 && guard < orbitSlots) { slot = mod(slot + 1, orbitSlots); guard += 1; }
+      putOrbitName(orbitQueue.slots, slot, chosenPositions[m]);
+      session.multiSlots.push(slot);
+    }
     stopScramble();
     refreshCalledMarks();
     session.lastLiveIndex = -1;
@@ -4729,12 +4893,23 @@ button:focus {
     startBtn.disabled = false;
     if (noRepeatSwitch) { noRepeatSwitch.disabled = false; }
     resetBtn.disabled = false;
+    setBusyUI(false);
     removeClass(app, "is-drawing");
     // §k：停止乱码，恢复全部真实名字（winner 高亮随 applyHighlight）
     stopScramble();
     // 张力音已移除；揭晓音由 playWinSound 出
 
     addClass(labels[pointerSlot], "is-winner");
+    var batch = session.batch || [drawn];
+    var chosenPositions = session.chosenPositions || [pointerSlot];
+    var multiSlots = session.multiSlots || [pointerSlot];
+    /* 多抽：把其余中奖槽位一并高亮，并按人数显示指针。 */
+    if (batch.length > 1) {
+      for (var s = 1; s < multiSlots.length; s += 1) {
+        addClass(labels[multiSlots[s]], "is-multi-winner");
+      }
+      showMultiPointers(multiSlots, state.angle);
+    }
     /*
      * 不再往 state.drawnSet 写：它是跨模式共享的集合，
      * 写入后会被误当成"当前模式已抽"，导致切模式时显示串台。
@@ -4752,8 +4927,11 @@ button:focus {
      *      —— 纯浏览器环境则退化为内存 + 控制台可导出 JSON
      */
     if (drawn && drawn.winner) {
-      DOMAIN.applyDrawMarks(domainPeople, drawn.winner.id, domainMode, domainEpoch, Date.now());
-      persistDraw(drawn.record, winner, state.history.length + 1, phrase);
+      var stamp = Date.now();
+      for (var b = 0; b < batch.length; b += 1) {
+        DOMAIN.applyDrawMarks(domainPeople, batch[b].winner.id, domainMode, domainEpoch, stamp);
+        persistDraw(batch[b].record, STUDENTS[chosenPositions[b]], state.history.length + 1 + b, phrase);
+      }
       // ★ M4 两阶段提交 ②：确认 + 标记后的名单一并落盘
       //     与 pending 同条件：single 模式无状态，不写盘（实测踩过：
       //     pending 未写而 confirm 单发 → 主进程报「记录不存在」）
@@ -4771,24 +4949,27 @@ button:focus {
     }
 
     var order = state.history.length + 1;
-    var entry = {
-      id: winner.id,
-      name: winner.name,
-      order: order,
-      phrase: phrase
-    };
-    state.history.push(entry);
+    for (var h = 0; h < batch.length; h += 1) {
+      var person = STUDENTS[chosenPositions[h]];
+      state.history.push({ id: person.id, name: person.name, order: order + h, phrase: phrase });
+    }
+    var lastOrder = order + batch.length - 1;
     refreshCalledMarks();
     // 立即套用透明度：否则要等下一帧才看得出"已抽"的压暗
     applySlotAlphaByAngle();
     removeClass(hub, "is-spinning");
-    setHubWinner(winner, order, phrase);
-    renderHistory(order);
+    if (batch.length > 1) {
+      setHubMultiWinner(batch.map(function (item, index) { return STUDENTS[chosenPositions[index]]; }), order, phrase);
+    } else {
+      setHubWinner(winner, order, phrase);
+    }
+    renderHistory(lastOrder);
     updateStats();
     updateStartButton();
     var allDrawn = domainMode !== "single" && modeDrawnCount() >= STUDENTS.length;
-    setText(sideStatus, allDrawn ? "本轮全部抽到 · 可开启新一轮" : "第 " + order + " 抽完成");
-    setText(liveRegion, "本次抽中：" + winner.id + "号，" + winner.name + "。" + phrase + "。");
+    var drawnNames = batch.map(function (item, index) { return STUDENTS[chosenPositions[index]].name; }).join("、");
+    setText(sideStatus, allDrawn ? "本轮全部抽到 · 可开启新一轮" : (batch.length > 1 ? "本次抽中 " + batch.length + " 人 · 第 " + order + " 抽完成" : "第 " + order + " 抽完成"));
+    setText(liveRegion, "本次抽中：" + drawnNames + "。" + phrase + "。");
 
     // tiny winner flourish
     removeClass(resultRings, "is-on");
@@ -4797,9 +4978,17 @@ button:focus {
     window.setTimeout(function () { removeClass(resultRings, "is-on"); }, 2100);
     playWinSound();
     if (session.celebrate) {
-      showCelebration(winner.name, order, drawn.record, session.reducedMotion);
+      showCelebration(drawnNames, order, drawn.record, session.reducedMotion);
     } else if (app.dataset.skin === "endfield") {
-      window.LotteryEndfield.reveal(winner.name);
+      /*
+       * 雷霆大字按单行大字设计，塞进 2–3 个名字会撑满屏幕、盖住转盘。
+       * 多人时只报首位姓名并标注人数，完整名单由圆心和记录栏承担。
+       */
+      /*
+       * 多人时雷霆大字只报首位姓名，完整名单交给圆心与记录栏，
+       * 避免「示例07 等3人」这种长串按 13vw 撑满整屏。
+       */
+      window.LotteryEndfield.reveal(STUDENTS[chosenPositions[0]].name);
     } else if (!session.reducedMotion) {
       spawnConfetti();
     }
@@ -5047,7 +5236,10 @@ button:focus {
     if (state.modalOpen) {
       if (key === "Escape") {
         preventDefault(evt);
-        closeModal();
+        if (evt.repeat) { return; }
+        if (hasClass(personMask, "is-open")) { closePersonDlg(); }
+        else if (hasClass(modalMask, "is-open")) { closeModal(); }
+        else if (consoleOpen) { closeConsole(); }
       }
       return;
     }
@@ -5155,11 +5347,12 @@ button:focus {
   init();
 
   /* =========================================================
-     M4 控制台：口令门 + 五面板
+     设置：仅人员及权重需要动态口令
 
      逻辑层在 LotteryDomain（console.ts 打包进 bundle）：
      createGate / tryUnlock / isUnlocked / parsePeopleCsv / toPeopleCsv
      ========================================================= */
+  var consoleBtn = byId("consoleBtn");
   var consoleMask = byId("consoleMask");
   var consoleClose = byId("consoleClose");
   var gatePane = byId("gatePane");
@@ -5168,8 +5361,6 @@ button:focus {
   var gateInput = byId("gateInput");
   var gateSubmit = byId("gateSubmit");
   var gateMsg = byId("gateMsg");
-  var peopleCount = byId("peopleCount");
-  var csvArea = null; // CSV 文本框已替换为结构化人员列表（保留 var 兼容旧引用）
   var peopleMsg = byId("peopleMsg");
   var weightList = byId("weightList");
   var weightMsg = byId("weightMsg");
@@ -5201,7 +5392,6 @@ button:focus {
   var pendingUpdate = null;
 
   var gate = (typeof DOMAIN.createGate === "function") ? DOMAIN.createGate(Date.now()) : null;
-  var sessionUnlocked = false;
   var consoleOpen = false;
 
   function setMsg(el, text, kind) {
@@ -5249,11 +5439,6 @@ button:focus {
     weightList.appendChild(fragment);
   }
 
-  function refreshPeopleCount() {
-    var enabled = domainPeople.filter(function (p) { return p.enabled; }).length;
-    setText(peopleCount, domainPeople.length + " 人 · 在场 " + enabled);
-  }
-
   /* =========================================================
      人员管理（M4.5）：结构化列表 + 搜索 + 增删改 + 批量导入
      ========================================================= */
@@ -5268,13 +5453,6 @@ button:focus {
   var personWeightInput = byId("personWeightInput");
   var personEnabledInput = byId("personEnabledInput");
   var personAddBtn = byId("personAddBtn");
-  var importBtn = byId("importBtn");
-  var importFile = byId("importFile");
-  var peopleList = byId("peopleList");
-  var peopleSearch = byId("peopleSearch");
-  var rosterSummary = byId("rosterSummary");
-  var personMask = byId("personMask");
-  var personDlgTitle = byId("personDlgTitle");
   var revealSoundCheck = byId("revealSoundCheck");
   var wheelScaleSlider = byId("wheelScaleSlider");
   var wheelScaleValue = byId("wheelScaleValue");
@@ -5455,21 +5633,33 @@ button:focus {
         personNameInput.value = domainPeople[j].name;
         personWeightInput.value = String(domainPeople[j].weight);
         personEnabledInput.checked = domainPeople[j].enabled;
-        personMask.style.display = "block";
-        personMask.setAttribute("aria-hidden", "false");
-        addClass(personMask, "is-open");
-        addClass(personMask, "is-visible");
-        try { personNameInput.focus(); } catch (err) {}
+        openPersonDlg();
         return;
       }
     }
   });
 
+  function openPersonDlg() {
+    consoleMask.inert = true;
+    personMask.inert = false;
+    personMask.style.display = "block";
+    personMask.setAttribute("aria-hidden", "false");
+    addClass(personMask, "is-open");
+    addClass(personMask, "is-visible");
+    personNameInput.focus();
+  }
   function closePersonDlg() {
+    personMask.inert = true;
+    consoleMask.inert = false;
     removeClass(personMask, "is-visible");
     removeClass(personMask, "is-open");
     personMask.setAttribute("aria-hidden", "true");
-    window.setTimeout(function () { personMask.style.display = "none"; }, 240);
+    window.setTimeout(function () {
+      if (!hasClass(personMask, "is-open")) { personMask.style.display = "none"; }
+    }, 240);
+    // 保存会重绘列表，按人员 id 找回编辑按钮；姓名不再匹配搜索时回到添加按钮。
+    var editButton = editingPid && peopleList.querySelector('.pane-btn[data-pid="' + CSS.escape(editingPid) + '"]');
+    (editButton || personAddBtn).focus();
     editingPid = null;
   }
   on(byId("personDlgClose"), "click", closePersonDlg);
@@ -5504,8 +5694,8 @@ button:focus {
       var newId = "p" + String(maxN + 1).padStart(3, "0");
       domainPeople.push(DOMAIN.makePerson(newId, name, w, enabled));
     }
-    closePersonDlg();
     afterRosterChange();
+    closePersonDlg();
     setMsg(peopleMsg, "已保存 " + name, "is-ok");
   });
   on(personNameInput, "keydown", function (evt) {
@@ -5518,11 +5708,7 @@ button:focus {
     personNameInput.value = "";
     personWeightInput.value = "1";
     personEnabledInput.checked = true;
-    personMask.style.display = "block";
-    personMask.setAttribute("aria-hidden", "false");
-    addClass(personMask, "is-open");
-    addClass(personMask, "is-visible");
-    try { personNameInput.focus(); } catch (err) {}
+    openPersonDlg();
   });
   on(peopleSearch, "input", renderPeopleList);
 
@@ -5572,40 +5758,17 @@ button:focus {
     }
   });
 
-  function loadCsvIntoArea() {
-    // ★ 面板重写后：刷新结构化人员列表 + 统计
-    renderPeopleList();
-    refreshPeopleCount();
-    renderRosterSummary();
-    setMsg(peopleMsg, "");
-  }
-
-  function applyCsv() {
-    var res = DOMAIN.parsePeopleCsv(csvArea.value);
-    if (res.people.length === 0) {
-      setMsg(peopleMsg, "导入失败：" + (res.errors[0] || "无有效行"), "is-err");
+  function saveCurrentRoster() {
+    if (!window.lottery || !window.lottery.saveRoster) {
+      setMsg(peopleMsg, "当前环境不支持保存名单", "is-err");
       return;
     }
-    // 替换名单（保留同名同序旧 id 不做复杂映射 —— CSV 是批量替换场景）
-    domainPeople = res.people.map(function (p) {
-      return { id: p.id, name: p.name, weight: p.weight, enabled: p.enabled,
-        drawnInEpoch: null, windowDrawn: false, totalDrawn: 0, lastDrawnAt: null };
+    // 保存当前结构化名单，保留人员 id、抽中记录和轮次。
+    window.lottery.saveRoster(domainEpoch, domainPeople).then(function (result) {
+      setMsg(peopleMsg, "名单已保存 · " + result.count + " 人", "is-ok");
+    }, function (err) {
+      setMsg(peopleMsg, "保存名单失败：" + err.message, "is-err");
     });
-    STUDENTS = buildStudents(domainPeople);
-    orbitQueue = null;
-    SEGMENT = 360 / Math.max(1, STUDENTS.length);
-    IDLE_ANGLE = SEGMENT / 2;
-    buildWheelArt();
-    buildLabels();
-    layoutWheel();
-    refreshCalledMarks();
-    refreshPeopleCount();
-    renderWeights();
-    refreshModeState();
-    setMsg(peopleMsg, "已载入 " + res.people.length + " 人" + (res.errors.length ? "；警告：" + res.errors.join("；") : ""), res.errors.length ? "" : "is-ok");
-    if (typeof window.lottery !== "undefined" && window.lottery.saveRoster) {
-      window.lottery.saveRoster(domainEpoch, domainPeople).then(function () {}, function () {});
-    }
   }
 
   function applyWeights() {
@@ -5668,24 +5831,20 @@ button:focus {
   }
 
   function openConsole() {
-    if (consoleOpen) { return; }
+    if (consoleOpen || state.spinning) { return; }
     consoleOpen = true;
     state.modalOpen = true;
-    state.lastFocused = document.activeElement;
+    document.querySelector(".topbar").inert = true;
+    byId("main").inert = true;
+    consoleMask.inert = false;
     consoleMask.style.display = "block";
     consoleMask.setAttribute("aria-hidden", "false");
     addClass(consoleMask, "is-open");
+    refreshModeState();
+    showSettingsTab("mode");
     window.setTimeout(function () {
+      if (!consoleOpen) { return; }
       addClass(consoleMask, "is-visible");
-      if (gate && DOMAIN.isUnlocked(gate, Date.now())) {
-        sessionUnlocked = true;
-        showPanels();
-      } else {
-        gatePane.style.display = "block";
-        panelsPane.style.display = "none";
-        setText(gateRunCode, gate ? "1.0." + gate.runCode : "1.0.--------");
-        try { gateInput.focus(); } catch (err) {}
-      }
       // 更新面板：显示当前版本
       if (typeof window.lottery !== "undefined" && window.lottery.getInfo) {
         window.lottery.getInfo().then(function (info) {
@@ -5696,21 +5855,37 @@ button:focus {
           if (sv) { setText(sv, "v" + v); }
         }, function () {});
       }
-      loadCsvIntoArea();
-      renderPeopleList();
-      renderWeights();
-      refreshModeState();
       renderRecords();
     }, 20);
   }
 
-  function showPanels() {
-    gatePane.style.display = "none";
-    panelsPane.style.display = "block";
-    loadCsvIntoArea();
-    renderWeights();
-    refreshModeState();
-    renderRecords();
+  function showSettingsTab(name) {
+    var now = Date.now();
+    var needsGate = (name === "people" || name === "weights") && (!gate || !DOMAIN.isUnlocked(gate, now));
+    var target = needsGate ? "gate" : name;
+    var tabs = panelsPane.querySelectorAll(".tab");
+    var panes = panelsPane.querySelectorAll(".pane");
+    for (var i = 0; i < tabs.length; i += 1) {
+      var selected = tabs[i].dataset.tab === name;
+      tabs[i].classList.toggle("is-on", selected);
+      tabs[i].setAttribute("aria-pressed", String(selected));
+    }
+    for (var j = 0; j < panes.length; j += 1) {
+      panes[j].classList.toggle("is-on", panes[j].dataset.pane === target);
+    }
+    gateInput.value = "";
+    setMsg(gateMsg, "");
+    if (needsGate) {
+      setText(gateRunCode, gate ? "1.0." + gate.runCode : "1.0.--------");
+      if (gate && gate.lockedUntil > now) {
+        setMsg(gateMsg, "已锁定 " + Math.ceil((gate.lockedUntil - now) / 1000) + " 秒，请稍后再试", "is-err");
+      }
+      gateInput.focus();
+      return;
+    }
+    if (name === "people") { renderPeopleList(); setMsg(peopleMsg, ""); }
+    if (name === "weights") { renderWeights(); setMsg(weightMsg, ""); }
+    panelsPane.querySelector(".tab.is-on").focus();
   }
 
   /* ---------- 统计面板：每人被抽中次数 ---------- */
@@ -5851,24 +6026,25 @@ button:focus {
     if (!consoleOpen) { return; }
     consoleOpen = false;
     state.modalOpen = false;
+    gateInput.value = "";
+    consoleMask.inert = true;
+    document.querySelector(".topbar").inert = false;
+    byId("main").inert = false;
     removeClass(consoleMask, "is-visible");
     removeClass(consoleMask, "is-open");
     consoleMask.setAttribute("aria-hidden", "true");
     window.setTimeout(function () {
       if (!consoleOpen) { consoleMask.style.display = "none"; }
     }, 260);
-    var f = state.lastFocused;
-    if (f && f.focus) { try { f.focus(); } catch (err) {} }
+    consoleBtn.focus();
   }
 
   function submitGate() {
-    if (!gate) { return; }
+    if (!consoleOpen || !gate || !hasClass(gatePane, "is-on")) { return; }
     var now = Date.now();
     var r = DOMAIN.tryUnlock(gate, gateInput.value, now);
     if (r.result === "ok" || r.result === "already") {
-      sessionUnlocked = true;
-      setMsg(gateMsg, r.result === "already" ? "会话内已解锁" : "解锁成功 · 30 分钟内免验证", "is-ok");
-      window.setTimeout(showPanels, 250);
+      showSettingsTab(panelsPane.querySelector(".tab.is-on").dataset.tab);
     } else if (r.result === "locked") {
       setMsg(gateMsg, "已锁定 " + r.lockRemainSec + " 秒，请稍后再试", "is-err");
     } else {
@@ -5897,7 +6073,6 @@ button:focus {
     var csv = DOMAIN.toPeopleCsv(domainPeople.map(function (p) {
       return { name: p.name, weight: p.weight, enabled: p.enabled };
     }));
-    setText(csvArea, csv);
     setMsg(peopleMsg, "已生成 CSV（保存名单后持久化）", "is-ok");
     if (typeof window.lottery !== "undefined" && window.lottery.exportFile) {
       window.lottery.exportFile("roster.csv", csv).then(function (r) {
@@ -5905,7 +6080,7 @@ button:focus {
       }, function (e) { setMsg(peopleMsg, "导出失败：" + e.message, "is-err"); });
     }
   });
-  on(rosterSaveBtn, "click", applyCsv);
+  on(rosterSaveBtn, "click", saveCurrentRoster);
   on(weightSaveBtn, "click", applyWeights);
   on(modeApplyBtn, "click", applyMode);
   var skinSelect = byId("skinSelect");
@@ -5924,6 +6099,40 @@ button:focus {
     if (!window.lottery || !window.lottery.saveSettings) { return; }
     window.lottery.saveSettings({ particleIntensity: particleSlider.valueAsNumber })
       .catch(function () { showToast("粒子强度保存失败"); });
+  });
+  /* 每次抽取人数：1–3，超出剩余人数时按剩余人数抽。 */
+  var drawCountSlider = byId("drawCountSlider");
+  var brakeSecondsSlider = byId("brakeSecondsSlider");
+  function previewDrawCount() {
+    var value = drawCountSlider.valueAsNumber;
+    state.drawCount = value;
+    setText(byId("drawCountValue"), value + " 人");
+    drawCountSlider.setAttribute("aria-valuetext", value + " 人");
+    updateStartButton();
+  }
+  function previewBrakeSeconds() {
+    var value = brakeSecondsSlider.valueAsNumber;
+    state.brakeSeconds = value;
+    setText(byId("brakeSecondsValue"), value + " 秒");
+    brakeSecondsSlider.setAttribute("aria-valuetext", value + " 秒");
+  }
+  on(drawCountSlider, "input", previewDrawCount);
+  on(drawCountSlider, "change", function () {
+    if (!window.lottery || !window.lottery.saveSettings) { return; }
+    window.lottery.saveSettings({ drawCount: drawCountSlider.valueAsNumber })
+      .catch(function () { showToast("抽取人数保存失败"); });
+  });
+  on(brakeSecondsSlider, "input", previewBrakeSeconds);
+  on(brakeSecondsSlider, "change", function () {
+    if (!window.lottery || !window.lottery.saveSettings) { return; }
+    window.lottery.saveSettings({ brakeSeconds: brakeSecondsSlider.valueAsNumber })
+      .catch(function () { showToast("停转用时保存失败"); });
+  });
+  on(byId("multiPointerCheck"), "change", function () {
+    state.multiPointer = byId("multiPointerCheck").checked;
+    if (!window.lottery || !window.lottery.saveSettings) { return; }
+    window.lottery.saveSettings({ multiPointer: state.multiPointer })
+      .catch(function () { showToast("多指针设置保存失败"); });
   });
   function applySkin(value) {
     var skin = value === "terminal" || value === "endfield" ? value : "starorbit";
@@ -6199,21 +6408,10 @@ button:focus {
   });
   // 标签页切换
   (function () {
-    var tabs = document.querySelectorAll(".tab");
+    var tabs = panelsPane.querySelectorAll(".tab");
     for (var i = 0; i < tabs.length; i += 1) {
       on(tabs[i], "click", function (evt) {
-        var btn = evt.currentTarget || evt.target;
-        var name = btn.getAttribute("data-tab");
-        var allTabs = document.querySelectorAll(".tab");
-        for (var j = 0; j < allTabs.length; j += 1) {
-          if (allTabs[j] === btn) { addClass(allTabs[j], "is-on"); } else { removeClass(allTabs[j], "is-on"); }
-        }
-        var panes = document.querySelectorAll(".pane");
-        for (var k = 0; k < panes.length; k += 1) {
-          if (panes[k].getAttribute("data-pane") === name) { addClass(panes[k], "is-on"); }
-          else { removeClass(panes[k], "is-on"); }
-        }
-        if (name === "records") { renderRecords(); }
+        showSettingsTab(evt.currentTarget.dataset.tab);
       });
     }
   })();
@@ -6238,6 +6436,18 @@ button:focus {
         window.LotteryTerminalEffects.restore(s.settings.terminal);
         window.LotteryEndfield.restore(s.settings.endfield);
         applySkin(s.settings.skin);
+        if (Number.isInteger(s.settings.drawCount) && s.settings.drawCount >= 1 && s.settings.drawCount <= 3) {
+          drawCountSlider.value = String(s.settings.drawCount);
+          previewDrawCount();
+        }
+        if (typeof s.settings.brakeSeconds === "number" && s.settings.brakeSeconds >= 1 && s.settings.brakeSeconds <= 8) {
+          brakeSecondsSlider.value = String(s.settings.brakeSeconds);
+          previewBrakeSeconds();
+        }
+        if (typeof s.settings.multiPointer === "boolean") {
+          state.multiPointer = s.settings.multiPointer;
+          byId("multiPointerCheck").checked = state.multiPointer;
+        }
         state.promax = s.settings.promax === true;
         state.celebrate = s.settings.celebrate === true;
         byId("promaxCheck").checked = state.promax;
@@ -6294,6 +6504,21 @@ button:focus {
      */
     getRecords: function () {
       return persistedRecords.slice(0);
+    },
+    /*
+     * 最近一次抽取的完整批次（含每人可验证记录），供验证与自动化检查使用。
+     * 单人时数组长度为 1。
+     */
+    getLastBatch: function () {
+      var batch = state.lastBatch || [];
+      return batch.map(function (item) {
+        return {
+          id: item.winner.id,
+          name: item.winner.name,
+          record: item.record,
+          verify: DOMAIN.verifyRecord(item.record)
+        };
+      });
     },
     verifyLast: function () {
       if (persistedRecords.length === 0) { return { ok: false, reason: "no records" }; }

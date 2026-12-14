@@ -25,8 +25,7 @@ interface PromaxOrbit {
   hideNamesAt?: number
 }
 
-export function planOrbitBrake(angle: number, speed: number, target = 0): BrakePhase {
-  const duration = 3000
+export function planOrbitBrake(angle: number, speed: number, target = 0, duration = 3000): BrakePhase {
   const seconds = duration / 1000
   const alignment = normalizeAngle(target - normalizeAngle(angle))
   let extraTurns = Math.max(0, Math.round((speed * seconds / 3.2 - alignment) / 360))
@@ -51,24 +50,26 @@ export function planPromaxOrbit(
   slots: number,
   randomInt: (limit: number) => number,
   recent: readonly PromaxOrbit['variant'][] = [],
+  brakeMs = 3000,
 ): PromaxOrbit {
   const segment = 360 / slots
+  const brakeAt = (target: number) => planOrbitBrake(angle, speed, target, brakeMs)
   const unused = variants.filter(variant => !recent.includes(variant))
   // Once all variants have played, the oldest is the only one with six intervening effects.
   const variant = unused.length ? unused[randomInt(unused.length)]! : recent[0]!
   if (variant === 'edge') {
     const side = randomInt(2) === 0 ? -1 : 1
-    const brake = planOrbitBrake(angle, speed, side * EDGE_HOLD_POSITION * segment)
+    const brake = brakeAt(side * EDGE_HOLD_POSITION * segment)
     const hold: OrbitPhase = { name: 'edgeHold', duration: 1000 + randomInt(1001), from: brake.to, to: brake.to }
     return { variant, decoySlot: null, hideNamesAt: brake.duration - 1000, phases: [brake, hold] }
   }
   if (variant === 'pointer') {
     // Slot zero stops at the side, away from both the main pointer and hidden zone.
-    const brake = planOrbitBrake(angle, speed, 100)
+    const brake = brakeAt(100)
     return { variant, decoySlot: null, phases: [brake, { name: 'pointer', duration: 720, from: brake.to, to: brake.to }] }
   }
   if (variant === 'normal' || variant === 'loop' || variant === 'swap') {
-    const brake = planOrbitBrake(angle, speed)
+    const brake = brakeAt(0)
     const phases: PromaxOrbit['phases'] = [brake]
     if (variant === 'loop') {
       phases.push({ name: 'pause', duration: 520, from: brake.to, to: brake.to })
@@ -90,7 +91,7 @@ export function planPromaxOrbit(
   const direction = glide && randomInt(2) === 0 ? -1 : 1
   const signedSlots = direction * steps
   const distance = signedSlots * segment
-  const brake = planOrbitBrake(angle, speed, -distance)
+  const brake = brakeAt(-distance)
   const pause: OrbitPhase = { name: 'pause', duration: glide ? 320 : 520, from: brake.to, to: brake.to }
   const followUp: OrbitPhase = {
     name: followUpName,

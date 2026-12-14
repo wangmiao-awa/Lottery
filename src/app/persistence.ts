@@ -24,9 +24,11 @@ import {
   rmSync,
   statSync,
   unlinkSync,
-  writeSync,
+  writeFileSync,
 } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
+import { verifyRecord } from '../domain/verify.ts'
+import type { DrawRecord, Person } from '../domain/types.ts'
 
 /** 默认保留的备份份数 */
 export const DEFAULT_BACKUP_KEEP = 20
@@ -47,7 +49,7 @@ export function atomicWriteFile(filePath: string, content: string): void {
   let fd: number | null = null
   try {
     fd = openSync(tmpPath, 'w')
-    writeSync(fd, content, null, 'utf8')
+    writeFileSync(fd, content, 'utf8')
     // fsync 确保内容真正落盘，而不是停在 OS 缓存里
     fsyncSync(fd)
     closeSync(fd)
@@ -159,12 +161,45 @@ export interface PersistedDraw {
   status: PersistStatus
   /** 记录本体（DrawRecord），确认后仍保留以便审计 */
   readonly record: unknown
+  /** 多人批次以首条 id 为文件名，按抽取顺序保留全部独立凭据。 */
+  readonly records?: readonly DrawRecord[]
 }
 
 /** history 目录中的一个条目 */
 export interface HistoryEntry {
   readonly file: string
   readonly draw: PersistedDraw
+}
+
+/** 恢复时沿用抽取当时的模式和轮次，旧版单人文件只含 chosenId。 */
+export function pendingSummary(draw: PersistedDraw) {
+  const { id, chosenId, at, mode, epoch } = draw
+  const chosenIds = draw.records?.map((record) => record.chosenId) ?? [chosenId]
+  return { id, chosenId, chosenIds, at, mode, epoch }
+}
+
+/** 在首次写入前验证整批，拒绝拼接不同参与池或中途改权重的记录。 */
+function validateBatch(draw: PersistedDraw, records: readonly DrawRecord[]): void {
+  if (!Array.isArray(records) || records.length < 1 || records.length > 3) {
+    throw new Error('一批须包含 1 至 3 条抽取记录')
+  }
+  const first: DrawRecord = records[0]!
+  if (first.id !== draw.id || first.chosenId !== draw.chosenId) throw new Error('批次首条记录不匹配')
+  if (new Set(first.eligible).size !== first.eligible.length) throw new Error('批次参与者 id 重复')
+  const ids = new Set<string>()
+  let eligible = first.eligible
+  for (const record of records) {
+    if (typeof record.id !== 'string' || ids.has(record.id) || record.mode !== draw.mode ||
+        record.epoch !== draw.epoch || record.status !== 'pending' || !verifyRecord(record).ok) {
+      throw new Error('批次记录校验失败')
+    }
+    ids.add(record.id)
+    if (record.eligible.length !== eligible.length || eligible.some((id, i) =>
+      record.eligible[i] !== id || record.weights[id] !== first.weights[id])) {
+      throw new Error('批次参与池或权重不一致')
+    }
+    eligible = eligible.filter((id) => id !== record.chosenId)
+  }
 }
 
 /**
@@ -203,25 +238,69 @@ export function writePending(
   id: string,
   payload: Omit<PersistedDraw, 'status'>,
 ): void {
-  const entry: PersistedDraw = { ...payload, status: 'pending' }
-  atomicWriteJson(drawRecordPath(historyDir, id), entry)
+  if (payload.id !== id) throw new Error('记录 id 不匹配')
+  const { records, ...single } = payload
+  let entry: PersistedDraw = { ...single, status: 'pending' }
+  if (records !== undefined) {
+    validateBatch(entry, records)
+    entry = { ...entry, record: records[0], ...(records.length > 1 && { records }) }
+  }
+  const path = drawRecordPath(historyDir, id)
+  if (existsSync(path)) {
+    // 重发同一次 pending 可以安全忽略，迟到的消息不能覆盖已经确认或作废的历史。
+    const previous = readJsonSafe<PersistedDraw>(path).value
+    if (previous?.status === 'pending' && JSON.stringify(previous) === JSON.stringify(entry)) return
+    throw new Error('记录 id 已存在')
+  }
+  atomicWriteJson(path, entry)
 }
 
-/**
- * 阶段二：把记录标记为 confirmed 或 voided。
- *
- * 保持 record 本体不变，只改 status。
- */
+interface DrawRoster {
+  readonly rosterFile: string
+  readonly backupDir: string
+  readonly epoch?: number
+  readonly people?: readonly Person[]
+}
+
+/** 阶段二：整个批次一起确认或作废。单人沿用外层状态，保留旧记录本体。 */
 export function finalizeDraw(
   historyDir: string,
   id: string,
   status: 'confirmed' | 'voided',
+  roster?: DrawRoster,
 ): void {
   const path = drawRecordPath(historyDir, id)
   const { value } = readJsonSafe<PersistedDraw>(path)
-  if (!value) throw new Error(`记录不存在，无法确认: ${id}`)
+  if (!value || value.id !== id) throw new Error(`记录不存在，无法确认: ${id}`)
+  if (value.status === status) return
+  if (value.status !== 'pending') throw new Error('记录已处理')
+
+  if (status === 'confirmed' && roster) {
+    const { people, rosterFile, backupDir } = roster
+    if (value.records && !people) throw new Error('确认批次需要标记后的名单')
+    if (people) {
+      for (const chosenId of pendingSummary(value).chosenIds) {
+        const person = people.find((p) => p.id === chosenId)
+        if (!person || (value.mode === 'window' && person.windowDrawn !== true) ||
+            (value.mode === 'permanent' && person.drawnInEpoch !== value.epoch)) {
+          throw new Error('中奖人员标记不完整')
+        }
+      }
+      const prev = readJsonSafe<{ epoch: number }>(rosterFile).value
+      snapshotBeforeWrite(backupDir, rosterFile)
+      // 名单和确认凭据一起写入。若在更新历史前中断，启动时只补历史，不重复计数。
+      atomicWriteJson(rosterFile, {
+        schema: 1, epoch: roster.epoch ?? prev?.epoch ?? value.epoch, people, lastConfirmedDrawId: id,
+      })
+    }
+  }
   value.status = status
-  atomicWriteJson(path, value)
+  if (value.records) {
+    const records = value.records.map((record) => ({ ...record, status }))
+    atomicWriteJson(path, { ...value, record: records[0], records })
+  } else {
+    atomicWriteJson(path, value)
+  }
 }
 
 /** 读取全部历史记录 */
@@ -247,8 +326,11 @@ export function readHistory(historyDir: string): HistoryEntry[] {
  * 启动时调用。若返回非空，UI 必须询问主持人
  * 「上次抽取未确认，是否计入？」——绝不自动决定。
  */
-export function findPendingDraws(historyDir: string): HistoryEntry[] {
-  return readHistory(historyDir).filter((e) => e.draw.status === 'pending')
+export function findPendingDraws(historyDir: string, lastConfirmedDrawId?: string): HistoryEntry[] {
+  const pending = readHistory(historyDir).filter((e) => e.draw.status === 'pending')
+  if (!lastConfirmedDrawId || !pending.some(({ draw }) => draw.id === lastConfirmedDrawId)) return pending
+  finalizeDraw(historyDir, lastConfirmedDrawId, 'confirmed')
+  return pending.filter(({ draw }) => draw.id !== lastConfirmedDrawId)
 }
 
 /**

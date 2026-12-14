@@ -166,4 +166,39 @@ export function draw(
   return { record, winner }
 }
 
+/** 同一批内按剩余权重依次无放回抽取。跨批次的参与资格仍由各模式决定。 */
+export function drawBatch(
+  people: readonly Person[],
+  mode: Mode,
+  epoch: number,
+  count: number,
+  options: DrawOptions = {},
+): DrawResult[] {
+  if (!Number.isInteger(count) || count < 1 || count > 3) {
+    throw new Error('每次抽取人数必须为 1、2 或 3')
+  }
+
+  // 首位与单抽完全一致，包括空池提示。所有结果先算好，确认后才改名单。
+  const first = draw(people, mode, epoch, options)
+  const results = [first]
+  if (count === 1) return results
+
+  let remaining = buildPool(people, mode, epoch)
+  if (new Set(first.record.eligible).size !== remaining.length) throw new Error('参与者 id 重复')
+  for (let i = 1; i < count && remaining.length > 1; i++) {
+    const chosenId = results[i - 1]!.record.chosenId
+    remaining = remaining.filter((person) => person.id !== chosenId)
+    // 生产环境由 draw 为每人独立生成种子和 nonce。测试注入时分序号派生，避免复用随机流。
+    const index = Uint8Array.of(i)
+    results.push(draw(remaining, mode, epoch, {
+      ...options,
+      id: `${first.record.id}-${i + 1}`,
+      now: first.record.at,
+      seedBytes: options.seedBytes && sha256(concatBytes(options.seedBytes, index)),
+      nonceBytes: options.nonceBytes && sha256(concatBytes(options.nonceBytes, index)).slice(0, 16),
+    }))
+  }
+  return results
+}
+
 export { generateRunCode, computePasscode }

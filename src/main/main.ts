@@ -18,6 +18,7 @@ import { buildPaths, resolveRoot, type Paths } from '../app/paths.ts'
 import { endfieldOptions } from '../app/endfield.ts'
 import { terminalOptions } from '../app/terminal.ts'
 import { checkUpdate, downloadUpdate, setFetchImpl } from '../app/updater.ts'
+import type { DrawRecord, Person } from '../domain/types.ts'
 
 /**
  * 更新包验签公钥（ECDSA P-256 SPKI PEM）。
@@ -38,6 +39,7 @@ import {
   writePending,
   finalizeDraw,
   findPendingDraws,
+  pendingSummary,
   readHistory,
   drawRecordPath,
 } from '../app/persistence.ts'
@@ -301,7 +303,7 @@ function registerIpc(): void {
   // ───────────────────────────────────────────────────────
 
   /** 人员名单的形状校验（宽度有限，拒绝可疑结构即可） */
-  function validatePeople(people: unknown): boolean {
+  function validatePeople(people: unknown): people is Person[] {
     if (!Array.isArray(people) || people.length === 0 || people.length > 2000) return false
     return people.every((p) => {
       if (typeof p !== 'object' || p === null) return false
@@ -313,14 +315,14 @@ function registerIpc(): void {
 
   /** 读运行时状态：名单 + 设置 + 本轮标记（启动时渲染层调用一次） */
   ipcMain.handle('state:load', () => {
-    const roster = readJsonSafe<{ schema: number; epoch: number; people: unknown[] }>(p.rosterFile)
+    const roster = readJsonSafe<{ schema: number; epoch: number; people: unknown[]; lastConfirmedDrawId?: string }>(p.rosterFile)
     const settings = readJsonSafe<Record<string, unknown>>(p.settingsFile)
-    const pending = findPendingDraws(p.historyDir)
+    const pending = findPendingDraws(p.historyDir, roster.value?.lastConfirmedDrawId)
     return {
       roster: roster.value ?? { schema: 1, epoch: 0, people: [] },
       settings: settings.value ?? null,
       pendingCount: pending.length,
-      pending: pending.map((e) => ({ id: e.draw.id, chosenId: e.draw.chosenId, at: e.draw.at })),
+      pending: pending.map((e) => pendingSummary(e.draw)),
       paths: { dataDir: p.dataDir, historyDir: p.historyDir },
     }
   })
@@ -340,7 +342,7 @@ function registerIpc(): void {
   ipcMain.handle('settings:save', (_e, payload: unknown) => {
     if (typeof payload !== 'object' || payload === null) throw new Error('载荷必须是对象')
     const o = payload as Record<string, unknown>
-    const allowed = ['mode', 'promax', 'celebrate', 'nameDrift', 'particleIntensity', 'skin', 'soundPack', 'volume', 'muted', 'tickSound', 'revealSound', 'wheelScale']
+    const allowed = ['mode', 'promax', 'celebrate', 'nameDrift', 'particleIntensity', 'skin', 'soundPack', 'volume', 'muted', 'tickSound', 'revealSound', 'wheelScale', 'drawCount', 'brakeSeconds', 'multiPointer']
     const out: Record<string, unknown> = {}
     for (const k of allowed) if (k in o) out[k] = o[k]
     if ('endfield' in o) out.endfield = endfieldOptions(o.endfield)
@@ -348,8 +350,16 @@ function registerIpc(): void {
     if (typeof out.volume !== 'undefined' && (typeof out.volume !== 'number' || out.volume < 0 || out.volume > 1)) {
       throw new Error('volume 必须在 0–1')
     }
-    for (const key of ['promax', 'celebrate', 'nameDrift']) {
+    for (const key of ['promax', 'celebrate', 'nameDrift', 'multiPointer']) {
       if (key in out && typeof out[key] !== 'boolean') throw new Error(`${key} 必须是 boolean`)
+    }
+    const drawCount = out.drawCount
+    if ('drawCount' in out && (typeof drawCount !== 'number' || !Number.isInteger(drawCount) || drawCount < 1 || drawCount > 3)) {
+      throw new Error('每次抽取人数必须是 1–3 之间的整数')
+    }
+    const brakeSeconds = out.brakeSeconds
+    if ('brakeSeconds' in out && (typeof brakeSeconds !== 'number' || !Number.isFinite(brakeSeconds) || brakeSeconds < 1 || brakeSeconds > 8)) {
+      throw new Error('首次停转用时必须在 1–8 秒之间')
     }
     const intensity = out.particleIntensity
     if ('particleIntensity' in out && (typeof intensity !== 'number' || !Number.isInteger(intensity) || intensity < 0 || intensity > 200)) {
@@ -361,6 +371,15 @@ function registerIpc(): void {
     return { ok: true }
   })
 
+  /** 正常揭晓和重启后确认共用同一条名单与历史写入路径。 */
+  function confirmRecord(id: string, people: unknown, epoch: unknown): void {
+    if (people !== undefined && !validatePeople(people)) throw new Error('人员数据形状非法')
+    if (epoch !== undefined && (typeof epoch !== 'number' || !Number.isInteger(epoch) || epoch < 0)) {
+      throw new Error('epoch 必须是非负整数')
+    }
+    finalizeDraw(p.historyDir, id, 'confirmed', { rosterFile: p.rosterFile, backupDir: p.backupDir, people, epoch })
+  }
+
   /**
    * 两阶段提交：抽中先写 pending（动画开始前调），
    * 揭晓后 confirm（改 confirmed 并应用标记落盘）。
@@ -369,33 +388,25 @@ function registerIpc(): void {
     if (typeof payload !== 'object' || payload === null) throw new Error('载荷必须是对象')
     const o = payload as {
       phase?: unknown; id?: unknown; at?: unknown; mode?: unknown
-      epoch?: unknown; chosenId?: unknown; record?: unknown
+      epoch?: unknown; chosenId?: unknown; record?: unknown; records?: unknown
       people?: unknown
     }
-    if (typeof o.id !== 'string' || typeof o.chosenId !== 'string') throw new Error('缺少记录 id/chosenId')
+    if (typeof o.id !== 'string') throw new Error('缺少记录 id')
     if (o.phase === 'pending') {
+      if (typeof o.chosenId !== 'string') throw new Error('缺少记录 chosenId')
       writePending(p.historyDir, o.id, {
-        id: o.id as string,
+        id: o.id,
         at: typeof o.at === 'number' ? o.at : Date.now(),
         mode: typeof o.mode === 'string' ? o.mode : 'single',
         epoch: Number.isInteger(o.epoch) ? (o.epoch as number) : 0,
-        chosenId: o.chosenId as string,
+        chosenId: o.chosenId,
         record: o.record ?? {},
+        records: o.records as DrawRecord[] | undefined,
       })
       return { ok: true, phase: 'pending' }
     }
     if (o.phase === 'confirm') {
-      finalizeDraw(p.historyDir, o.id as string, 'confirmed')
-      // 标记后的名单一并落盘（崩溃后 roster 与 history 一致）
-      if (validatePeople(o.people)) {
-        snapshotBeforeWrite(p.backupDir, p.rosterFile)
-        const prev = readJsonSafe<{ schema: number; epoch: number }>(p.rosterFile)
-        atomicWriteJson(p.rosterFile, {
-          schema: 1,
-          epoch: Number.isInteger(o.epoch) ? (o.epoch as number) : (prev.value?.epoch ?? 0),
-          people: o.people,
-        })
-      }
+      confirmRecord(o.id, o.people, o.epoch)
       return { ok: true, phase: 'confirmed' }
     }
     throw new Error('phase 必须是 pending 或 confirm')
@@ -470,17 +481,9 @@ function registerIpc(): void {
     if (typeof payload !== 'object' || payload === null) throw new Error('载荷必须是对象')
     const o = payload as { id?: unknown; accept?: unknown; people?: unknown; epoch?: unknown }
     if (typeof o.id !== 'string') throw new Error('缺少 id')
-    const accept = o.accept === true
-    finalizeDraw(p.historyDir, o.id as string, accept ? 'confirmed' : 'voided')
-    if (accept && validatePeople(o.people)) {
-      snapshotBeforeWrite(p.backupDir, p.rosterFile)
-      const prev = readJsonSafe<{ schema: number; epoch: number }>(p.rosterFile)
-      atomicWriteJson(p.rosterFile, {
-        schema: 1,
-        epoch: Number.isInteger(o.epoch) ? (o.epoch as number) : (prev.value?.epoch ?? 0),
-        people: o.people,
-      })
-    }
+    if (typeof o.accept !== 'boolean') throw new Error('缺少 accept')
+    if (o.accept) confirmRecord(o.id, o.people, o.epoch)
+    else finalizeDraw(p.historyDir, o.id, 'voided')
     return { ok: true }
   })
 

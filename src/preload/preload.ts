@@ -8,6 +8,7 @@
  */
 
 import { contextBridge, ipcRenderer } from 'electron'
+import type { DrawRecord, Mode } from '../domain/types.ts'
 
 export interface AppInfo {
   version: string
@@ -49,7 +50,7 @@ const api = {
     roster: { schema: number; epoch: number; people: unknown[] }
     settings: Record<string, unknown> | null
     pendingCount: number
-    pending: Array<{ id: string; chosenId: string; at: number }>
+    pending: Array<{ id: string; chosenId: string; chosenIds: string[]; at: number; mode: Mode; epoch: number }>
     paths: { dataDir: string; historyDir: string }
   }> => ipcRenderer.invoke('state:load'),
 
@@ -63,15 +64,15 @@ const api = {
 
   /** 两阶段提交：抽中先 pending，揭晓后 confirm */
   saveRecord: (payload: {
-    phase: 'pending' | 'confirm'
     id: string
     at?: number
     mode?: string
     epoch?: number
-    chosenId: string
     record?: unknown
+    records?: DrawRecord[]
     people?: unknown[]
-  }): Promise<{ ok: boolean; phase: string }> => ipcRenderer.invoke('record:save', payload),
+  } & ({ phase: 'pending'; chosenId: string } | { phase: 'confirm'; chosenId?: string })):
+    Promise<{ ok: boolean; phase: string }> => ipcRenderer.invoke('record:save', payload),
 
   /** 历史记录 */
   listRecords: (): Promise<unknown[]> => ipcRenderer.invoke('records:list'),

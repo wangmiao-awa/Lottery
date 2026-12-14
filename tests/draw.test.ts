@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_SLOTS, draw, hashEligible, planAnimation, reproduceChosenId } from '../src/domain/draw.ts'
+import { MAX_SLOTS, draw, drawBatch, hashEligible, planAnimation, reproduceChosenId } from '../src/domain/draw.ts'
+import { verifyRecord } from '../src/domain/verify.ts'
 import { applyDrawMarks, buildPool } from '../src/domain/policy.ts'
 import { sha256, toHex } from '../src/domain/sha256.ts'
 import { makeDeterministicRng } from '../src/domain/rng.ts'
@@ -9,6 +10,62 @@ import type { DrawRecord, Person } from '../src/domain/types.ts'
 
 const fixedSeed = (fill: number): Uint8Array => new Uint8Array(32).fill(fill)
 const fixedNonce = (fill: number): Uint8Array => new Uint8Array(16).fill(fill)
+
+test('drawBatch：一人等价于 draw，非法人数和空池仍提示错误', () => {
+  const people = makePeople(4)
+  const options = { id: 'first', now: 5, seedBytes: fixedSeed(3), nonceBytes: fixedNonce(1), animRand: () => 0 }
+  const first = draw(people, 'window', 1, options)
+  assert.deepEqual(drawBatch(people, 'window', 1, 1, options), [first])
+  assert.deepEqual(drawBatch(people, 'window', 1, 3, options)[0], first)
+  for (const count of [0, 1.5, 4, NaN]) {
+    assert.throws(() => drawBatch(people, 'window', 1, count), /人数/)
+  }
+  assert.throws(() => drawBatch([], 'permanent', 1, 3), /本轮已全部抽完/)
+})
+
+test('drawBatch：三种模式只从可用池抽取，每人独立复算，同批不重复、不改原名单', () => {
+  const people = [makePerson(3, { weight: 40 }), makePerson(2, { enabled: false }),
+    makePerson(1, { windowDrawn: true }), makePerson(0, { drawnInEpoch: 7 })]
+  const snapshot = structuredClone(people)
+  for (const mode of ['single', 'window', 'permanent'] as const) {
+    const options = { seedBytes: fixedSeed(18), nonceBytes: fixedNonce(7), id: 'batch', now: 101 }
+    const results = drawBatch(people, mode, 7, 3, options)
+    let pool = buildPool(people, mode, 7)
+    assert.equal(results.length, pool.length)
+    assert.equal(new Set(results.map(({ record }) => record.seed)).size, pool.length)
+    assert.equal(new Set(results.map(({ record }) => record.id)).size, pool.length)
+    for (const { record, winner } of results) {
+      assert.equal(record.status, mode === 'single' ? 'confirmed' : 'pending')
+      assert.equal(record.chosenId, winner.id)
+      assert.deepEqual(record.eligible, pool.map((p) => p.id).sort())
+      assert.deepEqual(record.weights, Object.fromEntries(pool.map((p) => [p.id, p.weight])))
+      assert.ok(verifyRecord(record).ok)
+      pool = pool.filter((p) => p.id !== winner.id)
+    }
+    const otherAnimation = drawBatch([...people].reverse(), mode, 7, 3, { ...options, promax: true })
+    assert.deepEqual(otherAnimation.map((r) => r.winner.id), results.map((r) => r.winner.id))
+  }
+  assert.deepEqual(people, snapshot)
+  assert.equal(drawBatch(people.slice(0, 2), 'single', 1, 3).length, 1)
+})
+
+test('drawBatch：首位按 6/10 抽取，选中后第二位按剩余权重 3/4 抽取', () => {
+  const people = [makePerson(0, { weight: 6 }), makePerson(1, { weight: 3 }), makePerson(2)]
+  let first = 0
+  let second = 0
+  const trials = 3000
+  for (let i = 0; i < trials; i++) {
+    const batch = drawBatch(people, 'single', 0, 2, {
+      id: `batch-${i}`, seedBytes: fixedSeed(i & 255), nonceBytes: fixedNonce(i >> 8),
+    })
+    if (batch[0]!.winner.id === 'p000') {
+      first++
+      if (batch[1]!.winner.id === 'p001') second++
+    }
+  }
+  assert.ok(Math.abs(first / trials - 0.6) < 0.04)
+  assert.ok(Math.abs(second / first - 0.75) < 0.04)
+})
 
 test('draw：基本流程产出合法记录', () => {
   const people = makePeople(50)

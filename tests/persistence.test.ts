@@ -19,6 +19,7 @@ import {
   drawRecordPath,
   finalizeDraw,
   findPendingDraws,
+  pendingSummary,
   pruneBackups,
   readHistory,
   readJsonSafe,
@@ -27,6 +28,10 @@ import {
   writeLauncherState,
   writePending,
 } from '../src/app/persistence.ts'
+import { drawBatch } from '../src/domain/draw.ts'
+import { applyDrawMarks } from '../src/domain/policy.ts'
+import { verifyRecord } from '../src/domain/verify.ts'
+import { makePeople } from './helpers.ts'
 
 function withTempDir<T>(fn: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), 'lottery-persist-'))
@@ -111,6 +116,84 @@ test('readJsonSafe：损坏 JSON 不抛异常', () => {
 // ─────────────────────────────────────────────────────────────
 // 两阶段提交
 // ─────────────────────────────────────────────────────────────
+
+function batchFixture(dir: string, count = 3) {
+  const people = makePeople(5)
+  const records = drawBatch(people, 'permanent', 8, count, { id: 'batch', now: 1234 }).map((r) => r.record)
+  const record = records[0]!
+  const { id, at, chosenId, epoch, mode } = record
+  const payload = { id, at, chosenId, epoch, mode, record, records }
+  const roster = { rosterFile: join(dir, 'roster.json'), backupDir: join(dir, 'backup'), people }
+  return { history: join(dir, 'history'), payload, roster }
+}
+
+test('批次确认：只写一个历史文件，漏标拒绝提交，完整名单与逐人凭据可恢复', () => {
+  withTempDir((dir) => {
+    const { history, payload, roster } = batchFixture(dir)
+    writePending(history, payload.id, payload)
+    assert.deepEqual(readdirSync(history), ['batch.json'])
+    const pending = findPendingDraws(history)
+    assert.equal(pending.length, 1)
+    const item = pendingSummary(pending[0]!.draw)
+    assert.deepEqual(item.chosenIds, payload.records.map((r) => r.chosenId))
+    assert.equal(item.chosenId, item.chosenIds[0])
+    assert.equal(item.epoch, 8)
+    assert.equal(item.mode, 'permanent')
+    applyDrawMarks(roster.people, item.chosenId, item.mode, item.epoch, item.at)
+    assert.throws(() => finalizeDraw(history, item.id, 'confirmed', roster), /标记不完整/)
+    assert.equal(existsSync(roster.rosterFile), false)
+    assert.equal(findPendingDraws(history).length, 1)
+    for (const id of item.chosenIds.slice(1)) applyDrawMarks(roster.people, id, item.mode, item.epoch, item.at)
+    finalizeDraw(history, item.id, 'confirmed', roster)
+    const saved = readJsonSafe<typeof roster & { lastConfirmedDrawId: string }>(roster.rosterFile).value!
+    assert.deepEqual(saved.people, roster.people)
+    assert.equal(saved.lastConfirmedDrawId, item.id)
+    const confirmed = readHistory(history)[0]!.draw
+    assert.equal(confirmed.status, 'confirmed')
+    assert.equal(confirmed.records?.length, 3)
+    assert.ok(confirmed.records?.every((record) => record.status === 'confirmed' && verifyRecord(record).ok))
+    assert.deepEqual(confirmed.record, confirmed.records?.[0])
+
+    // 模拟进程在名单 rename 成功、历史 rename 之前退出，恢复不能再次应用中奖计数。
+    atomicWriteJson(drawRecordPath(history, item.id), pending[0]!.draw)
+    assert.deepEqual(findPendingDraws(history, saved.lastConfirmedDrawId), [])
+    assert.deepEqual(readHistory(history)[0]!.draw, confirmed)
+    assert.deepEqual(readJsonSafe(roster.rosterFile).value, saved)
+  })
+})
+
+test('整批作废不修改名单，单人仍保持原记录格式', () => {
+  withTempDir((dir) => {
+    const { history, payload, roster } = batchFixture(dir, 2)
+    writePending(history, payload.id, payload)
+    writePending(history, payload.id, payload)
+    finalizeDraw(history, payload.id, 'voided')
+    assert.throws(() => writePending(history, payload.id, payload), /已存在/)
+    const entry = readHistory(history)[0]!.draw
+    assert.equal(entry.status, 'voided')
+    assert.equal(entry.records?.length, 2)
+    assert.ok(entry.records?.every((record) => record.status === 'voided' && verifyRecord(record).ok))
+    assert.equal(existsSync(roster.rosterFile), false)
+    assert.deepEqual(findPendingDraws(history), [])
+    const single = { id: 'solo', at: 3, mode: 'window', epoch: 0, chosenId: 'p1', record: {} }
+    writePending(history, single.id, single)
+    const legacy = findPendingDraws(history)[0]!.draw
+    assert.deepEqual(legacy, { ...single, status: 'pending' })
+    assert.deepEqual(pendingSummary(legacy).chosenIds, ['p1'])
+  })
+})
+
+test('批次校验：不接受篡改凭据或把同一初始池的两次抽取拼成一批', () => {
+  withTempDir((dir) => {
+    const { history, payload } = batchFixture(dir)
+    const first = payload.record
+    const altered = { ...payload.records[1]!, seedCommit: 'invalid' }
+    for (const records of [[first, altered], [first, { ...first, id: 'other' }]]) {
+      assert.throws(() => writePending(history, payload.id, { ...payload, records }), /批次/)
+    }
+    assert.deepEqual(readHistory(history), [])
+  })
+})
 
 test('两阶段提交：pending → confirmed', () => {
   withTempDir((dir) => {
