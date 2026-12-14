@@ -157,6 +157,8 @@
     const word = document.createElement('span');
     word.setAttribute('data-endfield-thunder-word', '');
     word.textContent = name;
+    /* 多人揭晓时姓名用换行分隔，按多行展示而不是压成一行。 */
+    if (name.includes('\n')) word.setAttribute('data-wrap', '');
     const footer = document.createElement('span');
     footer.setAttribute('data-endfield-thunder-footer', '');
     // The font maps Latin letters and digits to glyphs. Keep mixed-script names intact above it.
@@ -166,15 +168,28 @@
 
     // offsetWidth ignores the animated scale. Keep the original size when it
     // fits, then prefer two readable lines over tiny or truncated names.
+    const multiLine = name.includes('\n');
     function fit() {
       word.style.fontSize = '';
-      word.removeAttribute('data-wrap');
+      /*
+       * 多人揭晓（换行分隔）必须一直保持多行排版：
+       * 这里若清掉 data-wrap，名字会被压回一行并撑满屏幕。
+       */
+      if (multiLine) word.setAttribute('data-wrap', '');
+      else word.removeAttribute('data-wrap');
       const base = parseFloat(getComputedStyle(word).fontSize);
       const width = el.clientWidth * 0.88;
       const height = el.clientHeight * 0.72;
       const ratio = Math.min(width / word.offsetWidth, height / word.offsetHeight);
-      if (ratio >= 1) return;
-      const size = base * ratio;
+      if (!multiLine && ratio >= 1) return;
+      /*
+       * 多人：CSS 的 clamp 字号会把整屏占满，必须用内联字号压住。
+       * 按行数与实际可用高度算，并限制在 96px 以内，保证不盖住转盘。
+       */
+      const lines = multiLine ? name.split('\n').length : 1;
+      const size = multiLine
+        ? Math.min(96, height / (lines * 1.24))
+        : base * ratio;
       if (size < 24) {
         word.setAttribute('data-wrap', '');
         word.style.fontSize = Math.min(32, Math.max(20, size * 1.85)) + 'px';

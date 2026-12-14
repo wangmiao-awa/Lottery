@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
-<title>星轨点名 · 抽奖</title>
+<title>抽奖软件 · 幸运抽选</title>
 <style>
 /* =========================================================
    星轨点名 / STAR ORBIT —— 皮肤「starorbit」
@@ -744,11 +744,15 @@ button:focus {
   content: "";
   position: absolute;
   left: 50%;
-  top: 12%;
-  width: clamp(17px, 2.4vw, 32px);
-  height: 13%;
-  background: currentColor;
-  clip-path: polygon(50% 0, 100% 48%, 62% 35%, 62% 85%, 50% 100%, 38% 85%, 38% 35%, 0 48%);
+  /* 与主指针一致：向下的三角。 */
+  top: -34px;
+  width: 0;
+  height: 0;
+  margin-left: -13px;
+  border-left: 13px solid transparent;
+  border-right: 13px solid transparent;
+  border-top: 23px solid currentColor;
+  filter: drop-shadow(0 0 8px currentColor);
   animation: promaxPointerIn 540ms cubic-bezier(.15,.85,.26,1) both;
 }
 @keyframes promaxPointerIn {
@@ -779,6 +783,7 @@ button:focus {
   z-index: 17;
   pointer-events: none;
 }
+.multi-pointers[hidden] { display: none !important; }
 .multi-pointers i {
   position: absolute;
   inset: 0;
@@ -789,12 +794,14 @@ button:focus {
   content: "";
   position: absolute;
   left: 50%;
-  top: -27px;
-  width: 34px;
-  height: 34px;
-  margin-left: -17px;
-  background: currentColor;
-  clip-path: polygon(50% 0, 100% 62%, 62% 52%, 62% 100%, 38% 100%, 38% 52%, 0 62%);
+  /* 与主指针同形：向下的三角，尖端指向轮盘中心。 */
+  top: -34px;
+  width: 0;
+  height: 0;
+  margin-left: -13px;
+  border-left: 13px solid transparent;
+  border-right: 13px solid transparent;
+  border-top: 23px solid currentColor;
   filter: drop-shadow(0 0 8px currentColor);
   animation: multiPointerDrop 620ms cubic-bezier(.2,.8,.3,1.2) both;
 }
@@ -2830,7 +2837,7 @@ button:focus {
       </button>
       <p class="side-hint">按 <kbd>空格</kbd> 开始 / 停止 · 在设置中调整模式与权重</p>
       <!-- ★ 版本标记（OTA 验证用：升级后这里会变） -->
-      <div class="side-version" id="sideVersion">v1.0.10</div>
+      <div class="side-version" id="sideVersion">v1.0.11</div>
       <div class="side-foot"><span class="fair-dot"></span><span id="fairness">全员等概率 · 可验证</span><span class="fair-dot"></span></div>
     </aside>
 
@@ -3002,7 +3009,7 @@ button:focus {
           <div class="mode-opt">
             <label class="mode-opt-label" for="skinSelect">界面皮肤</label>
             <select class="skin-select" id="skinSelect">
-              <option value="starorbit">星轨点名</option>
+              <option value="starorbit">星轨皮肤</option>
               <option value="terminal">观测终端 · P.R.T.S.</option>
               <option value="endfield">终末地 · Endfield</option>
             </select>
@@ -3151,7 +3158,7 @@ button:focus {
 
   <noscript>
     <div style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:999;background:#040811;color:#f4e9d3;padding:80px 30px;text-align:center;font-size:18px;line-height:32px;">
-      星轨点名需要启用 JavaScript 才能启动。<br>
+      抽奖软件需要启用 JavaScript 才能启动。<br>
       请在浏览器设置中允许此页面运行脚本。
     </div>
   </noscript>
@@ -3263,6 +3270,11 @@ button:focus {
   var orbitQueueSteps = 0;    // 已推进步数（与 floor(φ/槽角) 对齐）
   /** 被钉住的槽（已预置 winner，不再换名）—— -1 = 无 */
   var orbitDecoySlot = null;
+  /**
+   * 本批次所有中奖槽。减速期间这些槽的名字必须钉死，
+   * 否则多抽时只有首位保得住，其余会在换名中变成随机的人。
+   */
+  var orbitPinnedSlots = [];
   var SEGMENT = 360 / 22;
   var IDLE_ANGLE = SEGMENT / 2;
   var MAX_LABEL_FONT = 15.5;
@@ -4220,6 +4232,39 @@ button:focus {
     multiPointers.hidden = true;
     removeClass(wheelZone, "has-multi-pointers");
   }
+  /**
+   * 多抽指针：开抽就出现，随转盘一起转。
+   *
+   * 位置用「屏幕角度」表达：指针固定在轮盘上方不动，
+   * 轮盘转过去对上它。揭晓后直接指向中奖槽的屏幕位置。
+   */
+  function placeMultiPointers(count, settledSlots, angle) {
+    if (!multiPointers) { return; }
+    var total = Math.max(1, Math.min(3, count));
+    if (!state.multiPointer || total < 2) { hideMultiPointers(); return; }
+    /*
+     * 旋转期每帧都会调用，不能每帧重建 DOM（会触发重排并丢动画）。
+     * 节点数量只在人数变化时调整，之后只改 transform。
+     */
+    while (multiPointers.childElementCount > total) { multiPointers.lastElementChild.remove(); }
+    while (multiPointers.childElementCount < total) { multiPointers.appendChild(document.createElement("i")); }
+    for (var i = 0; i < total; i += 1) {
+      var pointer = multiPointers.children[i];
+      var screenAngle;
+      if (settledSlots && settledSlots.length > i) {
+        // 揭晓后：轮盘已停在 angle，指针指向中奖槽此刻所在的屏幕角度。
+        screenAngle = mod(settledSlots[i] * SEGMENT + angle, 360);
+      } else {
+        // 旋转中：指针固定在屏幕上的均匀角度，不跟着转。
+        screenAngle = i * (360 / total);
+      }
+      pointer.style.transform = "rotate(" + screenAngle + "deg)";
+      var className = settledSlots && i === 0 ? "is-winner" : "";
+      if (pointer.className !== className) { pointer.className = className; }
+    }
+    multiPointers.hidden = false;
+    addClass(wheelZone, "has-multi-pointers");
+  }
   function showMultiPointers(slots, angle) {
     if (!multiPointers || !state.multiPointer || slots.length < 2) { return; }
     clearChildren(multiPointers);
@@ -4418,7 +4463,14 @@ button:focus {
       var crossingStep = orbitQueueSteps + Math.max(0, dir);
       var crossed = mod(Math.floor(orbitSlots / 2) - crossingStep, orbitSlots);
       var preparingResult = state.slowing;
-      if (!preparingResult || (crossed !== 0 && crossed !== orbitDecoySlot)) {
+      // 减速期间钉死所有中奖槽（首位 + 多抽的其余槽），只有诱饵槽允许换名。
+      /*
+       * 减速期间：首位槽与多抽的其余中奖槽钉死，
+       * 诱饵槽（orbitDecoySlot）照常换名，其余槽继续滚动。
+       */
+      var held = preparingResult && (crossed === 0 || orbitPinnedSlots.indexOf(crossed) >= 0);
+      var allowed = !preparingResult || (!held && crossed !== orbitDecoySlot);
+      if (allowed) {
         var candidate = mod(orbitQueue.head + Math.min(0, dir), STUDENTS.length);
         var remaining = STUDENTS.length;
         /*
@@ -4674,6 +4726,11 @@ button:focus {
     }
 
     setBusyUI(true);
+    /*
+     * 多抽：指针在开抽时就已经出现，并随转盘一起转 ——
+     * 用户选择多抽后应立刻看到「这次会同时指向几个人」。
+     */
+    placeMultiPointers(state.drawCount, null, startAngle);
     // ★ 音频：在用户手势内解锁 TickEngine（浏览器自动播放策略）
     var engine = ensureTickEngine();
     // ★ 转动音效：巡航段启动 AM 嗡鸣（实测踩过：只有减速滴答、
@@ -4825,13 +4882,12 @@ button:focus {
      * 槽位均匀铺开，避免与首位和彼此冲突。
      */
     session.multiSlots = [0];
-    for (var m = 1; m < chosenPositions.length; m += 1) {
-      var slot = mod(orbitSlots - m * Math.max(1, Math.floor(orbitSlots / (chosenPositions.length + 1))), orbitSlots);
-      var guard = 0;
-      while (session.multiSlots.indexOf(slot) >= 0 && guard < orbitSlots) { slot = mod(slot + 1, orbitSlots); guard += 1; }
-      putOrbitName(orbitQueue.slots, slot, chosenPositions[m]);
-      session.multiSlots.push(slot);
-    }
+    /*
+     * 其余中奖者的落位必须等轮盘停稳后再算：
+     * 可见区取决于「最终角度」，此刻还不知道会停在哪里。
+     * 这里只记录名单，finishDraw 里按最终角度分配可见槽位。
+     */
+    session.multiWinnerPositions = chosenPositions.slice();
     stopScramble();
     refreshCalledMarks();
     session.lastLiveIndex = -1;
@@ -4867,8 +4923,11 @@ button:focus {
     if (state.spinSession !== session) { return; }
     if (session.promaxPlan && (session.phase !== "skip" || session.promaxShown)) {
       var variant = session.promaxPlan.variant;
-      var previous = promaxHistory.indexOf(variant);
-      if (previous >= 0) { promaxHistory.splice(previous, 1); }
+      /*
+       * 一轮 = 七种各一次。整轮播完后清空重新洗牌，
+       * 而不是保留最早的那个 —— 后者会让每轮顺序固定成同样的序列。
+       */
+      if (promaxHistory.length >= 7) { promaxHistory.length = 0; }
       promaxHistory.push(variant);
     }
     var drawn = session.drawn;
@@ -4902,13 +4961,39 @@ button:focus {
     addClass(labels[pointerSlot], "is-winner");
     var batch = session.batch || [drawn];
     var chosenPositions = session.chosenPositions || [pointerSlot];
-    var multiSlots = session.multiSlots || [pointerSlot];
+    var multiSlots = [pointerSlot];
+    /*
+     * 多抽：其余中奖者现在才落位。
+     * 可见区取决于最终角度（150°–210° 是隐藏区），只能停稳后算：
+     * 从指针槽往两侧找可见空槽，保证每根指针都压在一个真实姓名上。
+     */
+    if (batch.length > 1 && session.multiWinnerPositions) {
+      for (var m = 1; m < session.multiWinnerPositions.length; m += 1) {
+        var step = Math.round(m * orbitSlots / batch.length);
+        var slot = mod(pointerSlot + (m % 2 === 1 ? step : -step), orbitSlots);
+        var guard = 0;
+        while (guard < orbitSlots) {
+          var at = mod(slot * SEGMENT + state.angle, 360);
+          var visible = !(at >= HIDDEN_START && at <= HIDDEN_END);
+          if (visible && multiSlots.indexOf(slot) < 0) { break; }
+          slot = mod(slot + 1, orbitSlots);
+          guard += 1;
+        }
+        /*
+         * 直接写槽位，不用 putOrbitName ——
+         * 后者会把原槽内容搬走，导致指针指向的槽位和名字错位。
+         */
+        orbitQueue.slots[slot] = session.multiWinnerPositions[m];
+        setText(labels[slot].firstChild, STUDENTS[session.multiWinnerPositions[m]].name);
+        multiSlots.push(slot);
+      }
+    }
     /* 多抽：把其余中奖槽位一并高亮，并按人数显示指针。 */
     if (batch.length > 1) {
       for (var s = 1; s < multiSlots.length; s += 1) {
         addClass(labels[multiSlots[s]], "is-multi-winner");
       }
-      showMultiPointers(multiSlots, state.angle);
+      placeMultiPointers(multiSlots.length, multiSlots, state.angle);
     }
     /*
      * 不再往 state.drawnSet 写：它是跨模式共享的集合，
@@ -4985,10 +5070,12 @@ button:focus {
        * 多人时只报首位姓名并标注人数，完整名单由圆心和记录栏承担。
        */
       /*
-       * 多人时雷霆大字只报首位姓名，完整名单交给圆心与记录栏，
-       * 避免「示例07 等3人」这种长串按 13vw 撑满整屏。
+       * 多人时用换行把名字分行展示 —— 雷霆大字支持多行，
+       * 塞进同一行会按 13vw 撑满整屏。
        */
-      window.LotteryEndfield.reveal(STUDENTS[chosenPositions[0]].name);
+      window.LotteryEndfield.reveal(
+        batch.map(function (item, index) { return STUDENTS[chosenPositions[index]].name; }).join("\n")
+      );
     } else if (!session.reducedMotion) {
       spawnConfetti();
     }

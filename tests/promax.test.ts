@@ -101,14 +101,30 @@ test('each ProMax effect waits for all six others before repeating', () => {
   const recent: Variant[] = []
   const played: Variant[] = []
   for (let round = 0; round < 22; round++) {
-    const variant = planPromaxOrbit(295.4, 1120, 22, limit => limit - 1, recent).variant
-    assert.ok(!played.slice(-6).includes(variant))
-    const previous = recent.indexOf(variant)
-    if (previous >= 0) recent.splice(previous, 1)
+    const variant = planPromaxOrbit(295.4, 1120, 22, limit => Math.floor(Math.random() * limit), recent).variant
+    /*
+     * 一轮七次之内不重复（硬约束）。
+     * 跨轮首尾允许相邻重复：整轮播完就重新洗牌，
+     * 新一轮第一次仍可能是刚播过的那种。
+     */
+    const roundStart = Math.floor(round / 7) * 7
+    assert.ok(!played.slice(roundStart, round).includes(variant))
+    /*
+     * 与生产代码一致：recent 只保留最近一轮的七种，
+     * 满了就整体丢弃重新开始，否则 unused 永远为空。
+     */
+    /* 与生产代码一致：整轮播完就清空重新洗牌。 */
+    if (recent.length >= 7) recent.length = 0
     recent.push(variant)
     played.push(variant)
   }
-  assert.deepEqual(played.slice(7, 14), played.slice(0, 7))
+  /*
+   * 一轮内七种各一次、顺序随机；每轮都重新洗牌，
+   * 所以第二轮不等于第一轮（固定顺序时会相等）。
+   */
+  assert.equal(new Set(played.slice(0, 7)).size, 7)
+  assert.equal(new Set(played.slice(7, 14)).size, 7)
+  assert.notDeepEqual(played.slice(7, 14), played.slice(0, 7))
 })
 
 test('ProMax can use the normal brake without a pause or decoy', () => {

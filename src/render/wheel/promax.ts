@@ -54,9 +54,14 @@ export function planPromaxOrbit(
 ): PromaxOrbit {
   const segment = 360 / slots
   const brakeAt = (target: number) => planOrbitBrake(angle, speed, target, brakeMs)
+  /*
+   * 七种效果按「洗牌后的顺序」逐个出现：一轮内每种恰好一次，顺序随机；
+   * 用完一轮后重新洗牌。这样既不重复，也不会固定成 1→2→…→7。
+   */
   const unused = variants.filter(variant => !recent.includes(variant))
-  // Once all variants have played, the oldest is the only one with six intervening effects.
-  const variant = unused.length ? unused[randomInt(unused.length)]! : recent[0]!
+  const variant = unused.length
+    ? unused[randomInt(unused.length)]!
+    : variants[randomInt(variants.length)]!
   if (variant === 'edge') {
     const side = randomInt(2) === 0 ? -1 : 1
     const brake = brakeAt(side * EDGE_HOLD_POSITION * segment)
