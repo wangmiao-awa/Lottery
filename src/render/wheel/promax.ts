@@ -51,6 +51,7 @@ export function planPromaxOrbit(
   randomInt: (limit: number) => number,
   recent: readonly PromaxOrbit['variant'][] = [],
   brakeMs = 3000,
+  winnerCount = 1,
 ): PromaxOrbit {
   const segment = 360 / slots
   const brakeAt = (target: number) => planOrbitBrake(angle, speed, target, brakeMs)
@@ -69,8 +70,8 @@ export function planPromaxOrbit(
     return { variant, decoySlot: null, hideNamesAt: brake.duration - 1000, phases: [brake, hold] }
   }
   if (variant === 'pointer') {
-    // Slot zero stops at the side, away from both the main pointer and hidden zone.
-    const brake = brakeAt(100)
+    // 多抽复用原有指针，保持所有中奖槽对齐。单抽才转到侧向指针。
+    const brake = brakeAt(winnerCount > 1 ? 0 : 100)
     return { variant, decoySlot: null, phases: [brake, { name: 'pointer', duration: 720, from: brake.to, to: brake.to }] }
   }
   if (variant === 'normal' || variant === 'loop' || variant === 'swap') {

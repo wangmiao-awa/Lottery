@@ -8,6 +8,7 @@ import {
   angleDelta,
   computeGeometry,
   computeGeometryWithNames,
+  drawPointerSlots,
   hiddenAlpha,
   isHidden,
   normalizeAngle,
@@ -15,6 +16,23 @@ import {
   pointerSlot,
   slotAlpha,
 } from '../src/render/wheel/geometry.ts'
+
+test('多抽指针按实际槽数对齐，避开视窗环换名区', () => {
+  for (let slots = 0; slots <= MAX_SLOTS; slots++) {
+    for (const count of [1, 2, 3]) {
+      const targets = drawPointerSlots(slots, count)
+      assert.equal(targets.length, Math.min(count, slots))
+      assert.equal(new Set(targets).size, targets.length)
+      if (slots) assert.equal(targets[0], 0)
+      for (const slot of targets) {
+        assert.ok(Number.isInteger(slot) && slot >= 0 && slot < slots)
+        if (slots > 2) assert.ok(!isHidden(slot * 360 / slots))
+      }
+    }
+  }
+  assert.deepEqual(drawPointerSlots(22, 3), [0, 7, 15])
+  assert.deepEqual(drawPointerSlots(12, 3), [0, 4, 8])
+})
 
 test('normalizeAngle 规范化到 [0,360)', () => {
   assert.equal(normalizeAngle(0), 0)

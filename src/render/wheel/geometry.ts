@@ -28,6 +28,15 @@ export const SWAP_AT = 180
 /** 换名后到遮罩边界的余量（度） */
 export const SWAP_MARGIN = SWAP_AT - HIDDEN_END + 60 // = 30
 
+/** 固定指针占用的槽位。按实际槽角取整，避开视窗环底部的换名区。 */
+export function drawPointerSlots(slots: number, count: number): number[] {
+  const size = Math.min(slots, count)
+  if (size < 1) return []
+  if (size === 1) return [0]
+  const side = Math.round(slots / 3)
+  return size === 2 ? [0, side] : [0, side, slots - side]
+}
+
 /** 角度规范化到 [0, 360) */
 export function normalizeAngle(deg: number): number {
   const m = deg % 360

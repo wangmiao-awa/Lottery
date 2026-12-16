@@ -96,12 +96,12 @@ test('a single uniform roll assigns one outcome to each ProMax variant', () => {
   }
 })
 
-test('each ProMax effect waits for all six others before repeating', () => {
+test('each ProMax round draws all seven effects without replacement and can change order', () => {
   type Variant = ReturnType<typeof planPromaxOrbit>['variant']
   const recent: Variant[] = []
   const played: Variant[] = []
   for (let round = 0; round < 22; round++) {
-    const variant = planPromaxOrbit(295.4, 1120, 22, limit => Math.floor(Math.random() * limit), recent).variant
+    const variant = planPromaxOrbit(295.4, 1120, 22, limit => round < 7 ? 0 : limit - 1, recent).variant
     /*
      * 一轮七次之内不重复（硬约束）。
      * 跨轮首尾允许相邻重复：整轮播完就重新洗牌，
@@ -164,6 +164,18 @@ test('ProMax holds for the special pointer at the side of the wheel', () => {
   assert.equal(pointer!.name, 'pointer')
   assert.equal(pointer!.to, brake.to)
   assert.notEqual(pointerSlot(pointer!.to, 360 / 22, 22), 0)
+})
+
+test('多抽的特殊指针分支在原位强调，不转向单抽的侧边落点', () => {
+  for (const count of [2, 3]) {
+    for (const slots of [3, 12, 21, 22]) {
+      const plan = planPromaxOrbit(245, 920, slots, choose(6), [], 1800, count)
+      assert.equal(plan.variant, 'pointer')
+      assert.equal(plan.phases[0].duration, 1800)
+      assert.equal(plan.phases[0].to % 360, 0)
+      assert.equal(plan.phases.at(-1)!.to, plan.phases[0].to)
+    }
+  }
 })
 
 test('skip lands on the winner slot, including reduced motion', () => {

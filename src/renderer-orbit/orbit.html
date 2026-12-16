@@ -733,33 +733,19 @@ button:focus {
   background: linear-gradient(#fff0bf, #efbe5566);
   box-shadow: 0 0 9px #ffc966;
 }
-.promax-pointer {
+.promax-pointer, .multi-pointers, .multi-pointers > .pointer-arm {
   position: absolute;
   inset: 0;
-  z-index: 18;
+  z-index: 30;
   pointer-events: none;
-  color: var(--terminal-cyan, var(--ef-status, #9ce9df));
 }
-.promax-pointer::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  /* 与主指针一致：向下的三角。 */
-  top: -34px;
-  width: 0;
-  height: 0;
-  margin-left: -13px;
-  border-left: 13px solid transparent;
-  border-right: 13px solid transparent;
-  border-top: 23px solid currentColor;
-  filter: drop-shadow(0 0 8px currentColor);
-  animation: promaxPointerIn 540ms cubic-bezier(.15,.85,.26,1) both;
+.wheel-zone.is-special-pointer > :is(#pointer, .top-beam) { visibility: hidden; }
+.wheel-zone.is-pointer-pulse .pointer-tip {
+  animation: pointerPulse 360ms ease-in-out 2;
 }
-@keyframes promaxPointerIn {
-  from { opacity: 0; transform: translate(-50%, 125%) scale(.6); }
-  to { opacity: 1; transform: translateX(-50%); }
+@keyframes pointerPulse {
+  50% { filter: brightness(1.6) drop-shadow(0 0 10px #fff); }
 }
-.wheel-zone.is-special-pointer :is(.pointer, .top-beam) { visibility: hidden; }
 .wheel-zone .hub-name.is-promax-hidden {
   opacity: 0;
   transition: opacity 180ms ease-out;
@@ -777,49 +763,6 @@ button:focus {
   from { opacity: 0; transform: translateY(.35em) scale(.96); }
   to { opacity: 1; transform: none; }
 }
-.multi-pointers {
-  position: absolute;
-  inset: 0;
-  z-index: 17;
-  pointer-events: none;
-}
-.multi-pointers[hidden] { display: none !important; }
-.multi-pointers i {
-  position: absolute;
-  inset: 0;
-  display: block;
-  color: var(--terminal-cyan, var(--ef-status, #f0cd86));
-}
-.multi-pointers i::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  /* 与主指针同形：向下的三角，尖端指向轮盘中心。 */
-  top: -34px;
-  width: 0;
-  height: 0;
-  margin-left: -13px;
-  border-left: 13px solid transparent;
-  border-right: 13px solid transparent;
-  border-top: 23px solid currentColor;
-  filter: drop-shadow(0 0 8px currentColor);
-  animation: multiPointerDrop 620ms cubic-bezier(.2,.8,.3,1.2) both;
-}
-.multi-pointers i:nth-child(2)::before { animation-delay: 110ms; }
-.multi-pointers i:nth-child(3)::before { animation-delay: 220ms; }
-.multi-pointers i.is-winner::before { color: var(--terminal-yellow, var(--ef-status, #efcd85)); }
-@keyframes multiPointerDrop {
-  from { opacity: 0; transform: translateY(-140%) scale(.7); }
-  to { opacity: 1; transform: none; }
-}
-.wheel-zone.has-multi-pointers :is(.pointer, .top-beam) { visibility: hidden; }
-.name.is-multi-winner .name-text {
-  color: #1c1409;
-  background: linear-gradient(180deg, #fff1c9 0%, #efcd85 54%, #d9a54d 100%);
-  border-color: rgba(255, 244, 207, 0.95);
-  box-shadow: 0 0 18px rgba(240, 201, 118, 0.58);
-  text-shadow: none;
-}
 .wheel-zone.is-spinning .top-beam {
   opacity: 0.74;
 }
@@ -827,6 +770,7 @@ button:focus {
   -webkit-animation: pointerSettle 1.35s cubic-bezier(0.15, 0.9, 0.24, 1.2) both;
   animation: pointerSettle 1.35s cubic-bezier(0.15, 0.9, 0.24, 1.2) both;
 }
+.wheel-zone.has-multi-pointers .pointer, .wheel-zone .promax-pointer .pointer { animation: none; }
 .wheel-zone.is-settled .top-beam {
   opacity: 0.9;
 }
@@ -3268,13 +3212,6 @@ button:focus {
   var orbitSlots = 22;
   var orbitQueue = null;      // M2 队列状态 { head, slots[] }
   var orbitQueueSteps = 0;    // 已推进步数（与 floor(φ/槽角) 对齐）
-  /** 被钉住的槽（已预置 winner，不再换名）—— -1 = 无 */
-  var orbitDecoySlot = null;
-  /**
-   * 本批次所有中奖槽。减速期间这些槽的名字必须钉死，
-   * 否则多抽时只有首位保得住，其余会在换名中变成随机的人。
-   */
-  var orbitPinnedSlots = [];
   var SEGMENT = 360 / 22;
   var IDLE_ANGLE = SEGMENT / 2;
   var MAX_LABEL_FONT = 15.5;
@@ -3650,6 +3587,7 @@ button:focus {
       labels.push(nameEl);
     }
     nameRing.appendChild(fragment);
+    previewPointers();
   }
 
   /* 背景独立轮播，只在淡出时换名。按转盘外沿留白排布，不随名单长度增加节点。 */
@@ -4208,8 +4146,6 @@ button:focus {
     removeClass(wheelZone, "is-settled");
     removeClass(wheelZone, "is-slowing");
     removeClass(wheelZone, "is-paused");
-    removeClass(wheelZone, "has-multi-pointers");
-    hideMultiPointers();
     clearPromaxCue(false);
   }
 
@@ -4218,65 +4154,44 @@ button:focus {
     removeClass(wheelZone, "is-replacing");
     removeClass(wheelZone, "is-promax-replaced");
     removeClass(hubName, "is-promax-hidden");
-    hideMultiPointers();
+    removeClass(wheelZone, "is-pointer-pulse");
     if (!keepPointer) {
       promaxPointer.hidden = true;
       removeClass(wheelZone, "is-special-pointer");
     }
   }
 
-  /* 多抽：按中奖槽位放置同样数量的指针。 */
-  function hideMultiPointers() {
-    if (!multiPointers) { return; }
-    clearChildren(multiPointers);
-    multiPointers.hidden = true;
-    removeClass(wheelZone, "has-multi-pointers");
+  function copyPointer() {
+    var arrow = byId("pointer").cloneNode(true);
+    arrow.removeAttribute("id");
+    return arrow;
   }
-  /**
-   * 多抽指针：开抽就出现，随转盘一起转。
-   *
-   * 位置用「屏幕角度」表达：指针固定在轮盘上方不动，
-   * 轮盘转过去对上它。揭晓后直接指向中奖槽的屏幕位置。
-   */
-  function placeMultiPointers(count, settledSlots, angle) {
-    if (!multiPointers) { return; }
-    var total = Math.max(1, Math.min(3, count));
-    if (!state.multiPointer || total < 2) { hideMultiPointers(); return; }
-    /*
-     * 旋转期每帧都会调用，不能每帧重建 DOM（会触发重排并丢动画）。
-     * 节点数量只在人数变化时调整，之后只改 transform。
-     */
-    while (multiPointers.childElementCount > total) { multiPointers.lastElementChild.remove(); }
-    while (multiPointers.childElementCount < total) { multiPointers.appendChild(document.createElement("i")); }
-    for (var i = 0; i < total; i += 1) {
-      var pointer = multiPointers.children[i];
-      var screenAngle;
-      if (settledSlots && settledSlots.length > i) {
-        // 揭晓后：轮盘已停在 angle，指针指向中奖槽此刻所在的屏幕角度。
-        screenAngle = mod(settledSlots[i] * SEGMENT + angle, 360);
-      } else {
-        // 旋转中：指针固定在屏幕上的均匀角度，不跟着转。
-        screenAngle = i * (360 / total);
+
+  // 只增减副指针。主指针始终在 12 点，固定角度与中奖槽共用同一份布局。
+  function syncPointers(available) {
+    var slots = DOMAIN.drawPointerSlots(orbitSlots, Math.min(state.drawCount, available));
+    var extras = state.multiPointer ? slots.slice(1) : [];
+    while (multiPointers.childElementCount > extras.length) { multiPointers.lastElementChild.remove(); }
+    extras.forEach(function (slot, i) {
+      var arm = multiPointers.children[i];
+      if (!arm) {
+        arm = document.createElement("div");
+        arm.className = "pointer-arm";
+        arm.appendChild(copyPointer());
+        multiPointers.appendChild(arm);
       }
-      pointer.style.transform = "rotate(" + screenAngle + "deg)";
-      var className = settledSlots && i === 0 ? "is-winner" : "";
-      if (pointer.className !== className) { pointer.className = className; }
-    }
-    multiPointers.hidden = false;
-    addClass(wheelZone, "has-multi-pointers");
+      arm.style.transform = "rotate(" + slot * SEGMENT + "deg)";
+    });
+    multiPointers.hidden = !extras.length;
+    wheelZone.classList.toggle("has-multi-pointers", extras.length > 0);
+    return slots;
   }
-  function showMultiPointers(slots, angle) {
-    if (!multiPointers || !state.multiPointer || slots.length < 2) { return; }
-    clearChildren(multiPointers);
-    for (var i = 0; i < slots.length; i += 1) {
-      var pointer = document.createElement("i");
-      var spoke = mod(slots[i] * SEGMENT + angle, 360);
-      pointer.style.transform = "rotate(" + spoke + "deg)";
-      if (i === 0) { pointer.className = "is-winner"; }
-      multiPointers.appendChild(pointer);
-    }
-    multiPointers.hidden = false;
-    addClass(wheelZone, "has-multi-pointers");
+
+  function previewPointers() {
+    if (state.spinning) { return; }
+    clearWinnerMark();
+    syncPointers(getPool().length);
+    applySlotAlphaByAngle();
   }
 
   /* ---------- toast ---------- */
@@ -4365,6 +4280,8 @@ button:focus {
     removeClass(resultRings, "is-on");
     refreshCalledMarks();
     clearWinnerMark();
+    syncPointers(getPool().length);
+    applySlotAlphaByAngle();
     renderHistory(0);
     setHubIdle();
     updateStats();
@@ -4447,10 +4364,17 @@ button:focus {
     orbitQueueSteps = orbitStepAt(angle);
   }
 
-  function prepareResultQueue(winnerIndex, decoySlot, decoyIndex) {
-    if (decoySlot !== 0) { putOrbitName(orbitQueue.slots, 0, winnerIndex); }
-    if (decoySlot !== null) { putOrbitName(orbitQueue.slots, decoySlot, decoyIndex); }
-    orbitDecoySlot = decoySlot;
+  function prepareResultQueue(session, decoySlot, decoyIndex) {
+    var slots = orbitQueue.slots;
+    var targets = session.winnerSlots;
+    session.pinned = new Set(targets);
+    targets.forEach(function (slot, i) { putOrbitName(slots, slot, session.chosenPositions[i]); });
+    // 补转或冲刺的临停位也可能是副指针的目标，优先保留已安排的中奖者。
+    if (decoySlot === null || (decoySlot !== 0 && session.pinned.has(decoySlot))) { return; }
+    if (decoyIndex !== null) {
+      putOrbitName(slots, decoySlot, decoyIndex);
+      session.pinned.add(decoySlot);
+    }
   }
 
   function syncOrbitQueue(angle) {
@@ -4462,15 +4386,7 @@ button:focus {
       // Crossing 180° in the opposite direction changes the same slot.
       var crossingStep = orbitQueueSteps + Math.max(0, dir);
       var crossed = mod(Math.floor(orbitSlots / 2) - crossingStep, orbitSlots);
-      var preparingResult = state.slowing;
-      // 减速期间钉死所有中奖槽（首位 + 多抽的其余槽），只有诱饵槽允许换名。
-      /*
-       * 减速期间：首位槽与多抽的其余中奖槽钉死，
-       * 诱饵槽（orbitDecoySlot）照常换名，其余槽继续滚动。
-       */
-      var held = preparingResult && (crossed === 0 || orbitPinnedSlots.indexOf(crossed) >= 0);
-      var allowed = !preparingResult || (!held && crossed !== orbitDecoySlot);
-      if (allowed) {
+      if (!state.slowing || !state.spinSession.pinned.has(crossed)) {
         var candidate = mod(orbitQueue.head + Math.min(0, dir), STUDENTS.length);
         var remaining = STUDENTS.length;
         /*
@@ -4500,7 +4416,7 @@ button:focus {
     for (var k = 0; k < orbitSlots; k += 1) {
       var a = mod(k * SEGMENT + state.angle, 360);
       var alpha;
-      if (a >= HIDDEN_START && a <= HIDDEN_END) {
+      if (STUDENTS.length > orbitSlots && a >= HIDDEN_START && a <= HIDDEN_END) {
         var half = (HIDDEN_END - HIDDEN_START) / 2;
         alpha = Math.abs(a - SWAP_AT) / half;
       } else {
@@ -4624,9 +4540,13 @@ button:focus {
       addClass(wheelZone, "is-promax-replaced");
     }
     if (frame.phase === "pointer") {
-      promaxPointer.style.transform = "rotate(" + mod(frame.angle, 360) + "deg)";
-      promaxPointer.hidden = false;
-      addClass(wheelZone, "is-special-pointer");
+      if (session.batch.length === 1) {
+        if (!promaxPointer.firstChild) { promaxPointer.appendChild(copyPointer()); }
+        promaxPointer.style.transform = "rotate(" + mod(frame.angle, 360) + "deg)";
+        promaxPointer.hidden = false;
+        addClass(wheelZone, "is-special-pointer");
+      }
+      addClass(wheelZone, "is-pointer-pulse");
       setText(hubName, "…");
     }
   }
@@ -4725,12 +4645,8 @@ button:focus {
       state.animationId = null;
     }
 
+    state.spinSession.winnerSlots = syncPointers(pool.length);
     setBusyUI(true);
-    /*
-     * 多抽：指针在开抽时就已经出现，并随转盘一起转 ——
-     * 用户选择多抽后应立刻看到「这次会同时指向几个人」。
-     */
-    placeMultiPointers(state.drawCount, null, startAngle);
     // ★ 音频：在用户手势内解锁 TickEngine（浏览器自动播放策略）
     var engine = ensureTickEngine();
     // ★ 转动音效：巡航段启动 AM 嗡鸣（实测踩过：只有减速滴答、
@@ -4800,7 +4716,7 @@ button:focus {
      * ★ 多抽：一次最多 3 人。同一批内按剩余权重无放回，各自独立可验证记录。
      *   实际人数受剩余池限制；首位与单抽完全等价。
      */
-    var wanted = Math.max(1, Math.min(3, state.drawCount || 1));
+    var wanted = session.winnerSlots.length;
     var batch = DOMAIN.drawBatch(domainPeople, domainMode, domainEpoch, wanted, { promax: session.promax });
     var drawn = batch[0];
     var chosenPositions = [];
@@ -4825,13 +4741,14 @@ button:focus {
     if (skipAnimation || (session.promax && session.reducedMotion)) {
       session.phases = DOMAIN.planOrbitSkip(stopAngle, session.reducedMotion ? 0 : 150);
     } else if (session.promax && pool.length > 1 && orbitSlots > 1) {
-      var plan = DOMAIN.planPromaxOrbit(stopAngle, currentSpeed, orbitSlots, randomInt, promaxHistory, brakeMs);
+      var plan = DOMAIN.planPromaxOrbit(stopAngle, currentSpeed, orbitSlots, randomInt, promaxHistory, brakeMs, batch.length);
       session.phases = plan.phases;
       session.promaxPlan = plan;
       decoySlot = plan.decoySlot;
       if (decoySlot !== null) {
-        var decoys = pool.filter(function (index) { return index !== chosenPos; });
-        decoyIndex = decoys[randomInt(decoys.length)];
+        var decoys = pool.filter(function (index) { return chosenPositions.indexOf(index) < 0; });
+        if (decoys.length) { decoyIndex = decoys[randomInt(decoys.length)]; }
+        else if (decoySlot === 0) { decoyIndex = chosenPositions[1]; }
       }
     } else {
       session.phases = [DOMAIN.planOrbitBrake(stopAngle, currentSpeed, 0, brakeMs)];
@@ -4876,18 +4793,7 @@ button:focus {
       brakeStartSpeed: currentSpeed
     };
 
-    prepareResultQueue(chosenPos, decoySlot, decoyIndex);
-    /*
-     * 多抽：其余中奖者放到盘面其他槽位，揭晓时与指针一起高亮。
-     * 槽位均匀铺开，避免与首位和彼此冲突。
-     */
-    session.multiSlots = [0];
-    /*
-     * 其余中奖者的落位必须等轮盘停稳后再算：
-     * 可见区取决于「最终角度」，此刻还不知道会停在哪里。
-     * 这里只记录名单，finishDraw 里按最终角度分配可见槽位。
-     */
-    session.multiWinnerPositions = chosenPositions.slice();
+    prepareResultQueue(session, decoySlot, decoyIndex);
     stopScramble();
     refreshCalledMarks();
     session.lastLiveIndex = -1;
@@ -4932,7 +4838,7 @@ button:focus {
     }
     var drawn = session.drawn;
     syncOrbitQueue(finalAngle);
-    var specialPointer = session.phase === "pointer";
+    var specialPointer = session.phase === "pointer" && session.batch.length === 1;
     if (session.promaxPlan && session.promaxPlan.variant === "swap") {
       replacePromaxName();
     }
@@ -4941,7 +4847,6 @@ button:focus {
     state.angle = mod(finalAngle, 360);
     applyWheelTransform();
     applySlotAlphaByAngle();
-    var pointerSlot = specialPointer ? 0 : mod(Math.round(-state.angle / SEGMENT), orbitSlots);
     state.spinning = false;
     state.slowing = false;
     state.spinSession = null;
@@ -4958,43 +4863,12 @@ button:focus {
     stopScramble();
     // 张力音已移除；揭晓音由 playWinSound 出
 
-    addClass(labels[pointerSlot], "is-winner");
-    var batch = session.batch || [drawn];
-    var chosenPositions = session.chosenPositions || [pointerSlot];
-    var multiSlots = [pointerSlot];
-    /*
-     * 多抽：其余中奖者现在才落位。
-     * 可见区取决于最终角度（150°–210° 是隐藏区），只能停稳后算：
-     * 从指针槽往两侧找可见空槽，保证每根指针都压在一个真实姓名上。
-     */
-    if (batch.length > 1 && session.multiWinnerPositions) {
-      for (var m = 1; m < session.multiWinnerPositions.length; m += 1) {
-        var step = Math.round(m * orbitSlots / batch.length);
-        var slot = mod(pointerSlot + (m % 2 === 1 ? step : -step), orbitSlots);
-        var guard = 0;
-        while (guard < orbitSlots) {
-          var at = mod(slot * SEGMENT + state.angle, 360);
-          var visible = !(at >= HIDDEN_START && at <= HIDDEN_END);
-          if (visible && multiSlots.indexOf(slot) < 0) { break; }
-          slot = mod(slot + 1, orbitSlots);
-          guard += 1;
-        }
-        /*
-         * 直接写槽位，不用 putOrbitName ——
-         * 后者会把原槽内容搬走，导致指针指向的槽位和名字错位。
-         */
-        orbitQueue.slots[slot] = session.multiWinnerPositions[m];
-        setText(labels[slot].firstChild, STUDENTS[session.multiWinnerPositions[m]].name);
-        multiSlots.push(slot);
-      }
-    }
-    /* 多抽：把其余中奖槽位一并高亮，并按人数显示指针。 */
-    if (batch.length > 1) {
-      for (var s = 1; s < multiSlots.length; s += 1) {
-        addClass(labels[multiSlots[s]], "is-multi-winner");
-      }
-      placeMultiPointers(multiSlots.length, multiSlots, state.angle);
-    }
+    var batch = session.batch;
+    var chosenPositions = session.chosenPositions;
+    session.winnerSlots.forEach(function (slot, i) {
+      addClass(labels[slot], "is-winner");
+      if (i > 0) { addClass(labels[slot], "is-multi-winner"); }
+    });
     /*
      * 不再往 state.drawnSet 写：它是跨模式共享的集合，
      * 写入后会被误当成"当前模式已抽"，导致切模式时显示串台。
@@ -5880,7 +5754,8 @@ button:focus {
     var radios = document.querySelectorAll('input[name="domainMode"]:checked');
     if (!radios.length) { return; }
     domainMode = radios[0].value;
-    if (domainMode === "permanent") { domainEpoch = domainEpoch; }
+    previewPointers();
+    updateStartButton();
     refreshModeState();
     renderWeights();
     refreshCalledMarks();
@@ -6192,9 +6067,11 @@ button:focus {
   var brakeSecondsSlider = byId("brakeSecondsSlider");
   function previewDrawCount() {
     var value = drawCountSlider.valueAsNumber;
+    var changed = state.drawCount !== value;
     state.drawCount = value;
     setText(byId("drawCountValue"), value + " 人");
     drawCountSlider.setAttribute("aria-valuetext", value + " 人");
+    if (changed) { previewPointers(); }
     updateStartButton();
   }
   function previewBrakeSeconds() {
@@ -6205,6 +6082,7 @@ button:focus {
   }
   on(drawCountSlider, "input", previewDrawCount);
   on(drawCountSlider, "change", function () {
+    previewDrawCount();
     if (!window.lottery || !window.lottery.saveSettings) { return; }
     window.lottery.saveSettings({ drawCount: drawCountSlider.valueAsNumber })
       .catch(function () { showToast("抽取人数保存失败"); });
@@ -6217,6 +6095,7 @@ button:focus {
   });
   on(byId("multiPointerCheck"), "change", function () {
     state.multiPointer = byId("multiPointerCheck").checked;
+    previewPointers();
     if (!window.lottery || !window.lottery.saveSettings) { return; }
     window.lottery.saveSettings({ multiPointer: state.multiPointer })
       .catch(function () { showToast("多指针设置保存失败"); });
@@ -6523,6 +6402,10 @@ button:focus {
         window.LotteryTerminalEffects.restore(s.settings.terminal);
         window.LotteryEndfield.restore(s.settings.endfield);
         applySkin(s.settings.skin);
+        if (typeof s.settings.multiPointer === "boolean") {
+          state.multiPointer = s.settings.multiPointer;
+          byId("multiPointerCheck").checked = state.multiPointer;
+        }
         if (Number.isInteger(s.settings.drawCount) && s.settings.drawCount >= 1 && s.settings.drawCount <= 3) {
           drawCountSlider.value = String(s.settings.drawCount);
           previewDrawCount();
@@ -6530,10 +6413,6 @@ button:focus {
         if (typeof s.settings.brakeSeconds === "number" && s.settings.brakeSeconds >= 1 && s.settings.brakeSeconds <= 8) {
           brakeSecondsSlider.value = String(s.settings.brakeSeconds);
           previewBrakeSeconds();
-        }
-        if (typeof s.settings.multiPointer === "boolean") {
-          state.multiPointer = s.settings.multiPointer;
-          byId("multiPointerCheck").checked = state.multiPointer;
         }
         state.promax = s.settings.promax === true;
         state.celebrate = s.settings.celebrate === true;
